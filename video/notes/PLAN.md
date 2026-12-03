@@ -80,3 +80,4 @@ Cue conflicts to send to score in ONE revision after the animatic: combo stinger
 1. src/Intro.tsx composition (World bg+grain+vignette, floating 3D window, kinetic cards, ghost commands, impact FX), timeline table.
 2. Time a 120-frame render of the heaviest shot; silent animatic at low res; contact sheet review.
 3. Consolidated cue revision to the score; mux; encode; review stills, blackdetect/freezedetect.
+- [x] README media 2026-12-02: tools/readme-media.sh -> docs/media (stills from the footage, wordmark SVGs, demo.webp cut from the film; release asset v0.2.0/omalearn-intro.mp4 is the 66 s film).

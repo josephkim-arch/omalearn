@@ -48,7 +48,7 @@ python3 -I tools/wordmark.py "$TMP/logo.txt" "$OUT"
 
 # demo: highlights of the film (cue-sheet seconds; the film starts at 6)
 F=$C/renders/omalearn-intro.mp4
-segs=(12.8:16.9 20.15:21.85 26.15:27.85 32.15:33.85 40.15:41.85 44.15:45.85 52.15:55.4 59.6:61.8)
+segs=(15.05:16.9 20.15:21.85 26.15:27.85 32.15:33.85 40.15:41.85 44.15:45.85 52.15:55.4 59.6:61.8)
 fc=""; n=0
 for s in "${segs[@]}"; do
   a=$(echo "${s%:*} - 6" | awk '{print $1-$3}'); b=$(echo "${s#*:} - 6" | awk '{print $1-$3}')
