@@ -1,0 +1,157 @@
+id = "sedawk-01-tr-sed"
+title = "Swapping characters and words"
+level = "intermediate"
+summary = "tr -s -d, sed s///g, -i.bak, other delimiters"
+intro = """
+`tr` works on single characters: it squeezes, deletes and swaps them. `sed`, the *stream editor*, works on text: its `s` command replaces whatever a pattern matches.
+
+```bash
+tr -s ' ' < report.txt                 # squeeze runs of spaces into one
+sed 's/8080/9090/' app.conf            # print a copy with 8080 changed
+sed -i.bak 's/8080/9090/' app.conf     # change the file itself, keep a backup
+```
+
+`sed` prints its result and leaves the file alone unless you add `-i`.
+"""
+
+[[cmd]]
+name = "tr -s / -d"
+usage = "tr -s SET · tr -d SET  (stdin only)"
+desc = "-s squeezes each run of a repeated character into one; -d deletes every character in SET."
+example = "tr -d '\\r' < dos.txt > unix.txt"
+
+[[cmd]]
+name = "sed s///"
+usage = "sed 's/REGEX/REPLACEMENT/[g]' FILE"
+desc = "Replace the first match on each line; the g flag replaces every match. & in the replacement is the matched text."
+example = "sed 's/cat/dog/g' pets.txt"
+
+[[cmd]]
+name = "sed -i"
+usage = "sed -i[SUFFIX] 'SCRIPT' FILE"
+desc = "Edit the file in place; with a suffix (-i.bak) the original is kept as FILE.bak. No space between -i and the suffix."
+example = "sed -i.bak 's/8080/9090/' app.conf"
+
+[[cmd]]
+name = "sed -e"
+usage = "sed -e 'SCRIPT1' -e 'SCRIPT2' FILE"
+desc = "Run several commands in one pass. 's/a/b/; s/c/d/' does the same."
+example = "sed -e 's/true/false/' -e 's/localhost/0.0.0.0/' app.conf"
+
+[[step]]
+kind = "do"
+prompt = "`report.txt` lines up its columns with runs of spaces. Print it with every run of spaces squeezed into a single space."
+hint = "`tr` has a flag to *squeeze* repeated characters. Like all `tr` work, feed it the file on stdin."
+answer = "tr -s ' ' < report.txt"
+explain = "Squeezed text is easy to split with `cut -d' '`. awk (lesson 3) splits on runs of spaces by itself."
+setup = [
+  '''printf '%s\n' 'disk1    120G     80%' 'disk2   500G   12%' 'backup       2T    55%' > ~/report.txt''',
+  '''printf 'first line\r\nsecond line\r\nthird line\r\n' > ~/dos.txt''',
+  '''printf '%s\n' 'the cat sat next to the cat flap' 'one cat, two cats' > ~/pets.txt''',
+  '''printf '%s\n' '# app.conf' 'host=localhost' 'port=8080' 'debug=true' 'log_dir=/var/log/app' 'cache_dir=/var/cache/app' > ~/app.conf''',
+]
+[[step.check]]
+type = "output_contains"
+text = "disk1 120G 80%"
+[[step.check]]
+type = "output_contains"
+text = "backup 2T 55%"
+[[step.check]]
+type = "command_regex"
+pattern = '\b(tr|sed|awk) '
+
+[[step]]
+kind = "do"
+prompt = "`dos.txt` came from Windows: every line ends in an invisible carriage return (`\\r`) before the newline. Save a copy without the carriage returns as `unix.txt`."
+hint = "`tr -d` deletes characters; `'\\r'` is how you write a carriage return. Redirect the result into `unix.txt`."
+answer = "tr -d '\\r' < dos.txt > unix.txt"
+explain = "`cat -A dos.txt` makes them visible as `^M`. Stray carriage returns break shell scripts with errors like `$'true\\r': command not found`."
+[[step.check]]
+type = "file_regex"
+path = "unix.txt"
+pattern = '^first line\nsecond line\nthird line\n$'
+
+[[step]]
+kind = "do"
+prompt = "Print `pets.txt` with the first `cat` on each line changed to `dog`."
+hint = "`sed 's/OLD/NEW/' FILE`. Quote the script so the shell leaves it alone."
+answer = "sed 's/cat/dog/' pets.txt"
+explain = "Without a flag, `s` replaces only the first match on each line: the second `cat` survived."
+[[step.check]]
+type = "output_contains"
+text = "the dog sat next to the cat flap"
+[[step.check]]
+type = "output_contains"
+text = "one dog, two cats"
+
+[[step]]
+kind = "do"
+prompt = "Now change *every* `cat` in `pets.txt` to `dog`."
+hint = "A flag after the last `/` makes the substitution *global*."
+answer = "sed 's/cat/dog/g' pets.txt"
+explain = "`g` replaces every match on the line. A number instead, like `s/cat/dog/2`, replaces only the 2nd match."
+[[step.check]]
+type = "output_contains"
+text = "the dog sat next to the dog flap"
+[[step.check]]
+type = "output_contains"
+text = "one dog, two dogs"
+
+[[step]]
+kind = "quiz"
+prompt = "You run `sed 's/8080/9090/' app.conf`. What is in `app.conf` afterwards?"
+choices = [
+  "`port=9090`: sed always edits the file",
+  "`port=8080`: sed printed an edited copy and left the file alone",
+  "Nothing: sed replaced the file with its output",
+  "`port=9090`, and the old version is saved as `app.conf~`",
+]
+correct = 1
+explain = "sed is a filter: file in, edited text out on stdout. Only `-i` writes back. Never do `sed ... app.conf > app.conf`: the shell empties the file before sed reads it."
+
+[[step]]
+kind = "do"
+prompt = "Change the port in `app.conf` from `8080` to `9090` in the file itself, keeping the original as `app.conf.bak`."
+hint = "`-i` edits in place; glue a suffix straight onto it (`-i.bak`) to keep a backup."
+answer = "sed -i.bak 's/8080/9090/' app.conf"
+explain = "With a backup you can compare (`diff app.conf.bak app.conf`) or undo (`mv app.conf.bak app.conf`). Plain `-i` keeps no copy."
+[[step.check]]
+type = "file_contains"
+path = "app.conf"
+text = "port=9090"
+[[step.check]]
+type = "path_exists"
+path = "app.conf.bak"
+
+[[step]]
+kind = "do"
+prompt = "Move the app's directories from `/var/` to `/srv/`: in `app.conf`, in place, replace every `/var/` with `/srv/`."
+hint = "Slashes in the pattern clash with the `/` separators. Any character can separate the parts: `s|OLD|NEW|g`."
+answer = "sed -i 's|/var/|/srv/|g' app.conf"
+explain = "`s/\\/var\\//\\/srv\\//g` works too, but escaping every slash is hard to read. `|`, `#` and `,` are common choices."
+[[step.check]]
+type = "file_contains"
+path = "app.conf"
+text = "log_dir=/srv/log/app"
+[[step.check]]
+type = "file_contains"
+path = "app.conf"
+text = "cache_dir=/srv/cache/app"
+
+[[step]]
+kind = "do"
+prompt = "Challenge: with a single `sed` command, edit `app.conf` in place so that `debug=true` becomes `debug=false` and `host=localhost` becomes `host=0.0.0.0`."
+hint = "Give sed two scripts with `-e ... -e ...`, or separate them with `;` inside one quoted script."
+answer = "sed -i -e 's/debug=true/debug=false/' -e 's/localhost/0.0.0.0/' app.conf"
+explain = "sed runs every command on every line in one pass, so one read of the file applies both edits."
+[[step.check]]
+type = "file_contains"
+path = "app.conf"
+text = "debug=false"
+[[step.check]]
+type = "file_contains"
+path = "app.conf"
+text = "host=0.0.0.0"
+[[step.check]]
+type = "command_regex"
+pattern = '^sed '

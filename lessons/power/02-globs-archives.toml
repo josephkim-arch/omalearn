@@ -1,0 +1,154 @@
+id = "power-02-globs-archives"
+title = "Globs, braces and archives"
+level = "intermediate"
+summary = "* ? [ ] {a,b}, tar czf/tzf/xzf, gzip"
+intro = """
+The shell expands patterns *before* the command runs:
+
+- `*` any characters, `?` exactly one, `[12]` one of the listed characters
+- `{a,b,c}` brace expansion: makes one word per item, files or not
+
+`tar` bundles files into one archive; `z` compresses it with gzip. The three
+verbs to remember: `c` create, `t` list, `x` extract. `f` names the file.
+
+```bash
+tar czf notes.tar.gz *.txt   # create
+tar tzf notes.tar.gz         # list
+tar xzf notes.tar.gz         # extract
+```
+"""
+
+[[cmd]]
+name = "globs"
+usage = "* ? [abc] [0-9] {a,b}"
+desc = "Filename patterns expanded by the shell; braces expand even when no file matches."
+example = "ls photo?.jpg; mkdir -p src/{lib,bin}"
+
+[[cmd]]
+name = "tar"
+usage = "tar czf ARCHIVE FILES... · tar tzf ARCHIVE · tar xzf ARCHIVE [-C DIR]"
+desc = "Create, list or extract (gzip-compressed) archives."
+example = "tar xzf backup.tar.gz -C restore"
+
+[[cmd]]
+name = "gzip"
+usage = "gzip FILE · gunzip FILE.gz"
+desc = "Compress a single file in place (FILE becomes FILE.gz), or decompress it."
+example = "gzip big.log"
+
+[[step]]
+kind = "do"
+prompt = "List only the `.txt` files in your home."
+hint = "`*` matches any run of characters."
+answer = "ls *.txt"
+setup = ["touch ~/notes.txt ~/todo.txt ~/readme.md ~/photo1.jpg ~/photo2.jpg ~/photo10.jpg"]
+explain = "The shell replaced `*.txt` with `notes.txt todo.txt` before `ls` ran. `ls` never saw the star."
+[[step.check]]
+type = "command_regex"
+pattern = '\*\.txt'
+[[step.check]]
+type = "output_contains"
+text = "notes.txt"
+[[step.check]]
+type = "output_contains"
+text = "todo.txt"
+
+[[step]]
+kind = "do"
+prompt = "List `photo1.jpg` and `photo2.jpg` but not `photo10.jpg`, using a single-character wildcard."
+hint = "`?` matches exactly one character."
+answer = "ls photo?.jpg"
+explain = "`photo?.jpg` needs exactly one character after `photo`, so `photo10.jpg` (two characters) is left out. `photo[12].jpg` would also work."
+[[step.check]]
+type = "command_regex"
+pattern = '\?|\['
+[[step.check]]
+type = "output_regex"
+pattern = '\A\s*photo1\.jpg\s+photo2\.jpg\s*\z'
+
+[[step]]
+kind = "quiz"
+prompt = "No file ends in `.png`. What does `echo *.png` print?"
+choices = ["Nothing", "`*.png`", "An error: no match", "Every file in the directory"]
+correct = 1
+explain = "When a glob matches nothing, bash leaves it as typed. That is why `rm *.png` then complains it can't find a file literally named `*.png`."
+
+[[step]]
+kind = "do"
+prompt = "Create `project/src`, `project/docs` and `project/tests` with a single short `mkdir` command."
+hint = "Brace expansion: `project/{a,b,c}`, and `-p` to create the parent too."
+answer = "mkdir -p project/{src,docs,tests}"
+explain = "Braces expand to `project/src project/docs project/tests` before `mkdir` runs. Unlike globs, they don't care whether the files exist."
+[[step.check]]
+type = "command_regex"
+pattern = '\{'
+[[step.check]]
+type = "path_exists"
+path = "project/src"
+dir = true
+[[step.check]]
+type = "path_exists"
+path = "project/docs"
+dir = true
+[[step.check]]
+type = "path_exists"
+path = "project/tests"
+dir = true
+
+[[step]]
+kind = "do"
+prompt = "Pack all `.txt` files into a gzip-compressed archive called `notes.tar.gz`."
+hint = "`tar` with *create*, *gzip* and *file*: `czf`, then the archive name, then the files."
+answer = "tar czf notes.tar.gz *.txt"
+explain = "Order matters: the name right after `f` is the archive. `tar czf *.txt notes.tar.gz` would try to write the archive into `notes.txt`."
+[[step.check]]
+type = "command_regex"
+pattern = '\btar\b'
+[[step.check]]
+type = "path_exists"
+path = "notes.tar.gz"
+dir = false
+
+[[step]]
+kind = "do"
+prompt = "List what is inside `notes.tar.gz` without extracting it."
+hint = "Swap *create* for *list*: `t`."
+answer = "tar tzf notes.tar.gz"
+explain = "Always list an archive from somewhere else before extracting it, to see whether it unpacks into its own folder or sprays files everywhere."
+[[step.check]]
+type = "command_regex"
+pattern = '\btar\s+(-?[a-z]*t[a-z]*\s|.*--list)'
+[[step.check]]
+type = "output_contains"
+text = "notes.txt"
+[[step.check]]
+type = "output_contains"
+text = "todo.txt"
+
+[[step]]
+kind = "do"
+prompt = "Extract `notes.tar.gz` into a new directory called `restore`."
+hint = "Make the directory first, then `tar xzf ... -C restore`."
+answer = "mkdir restore && tar xzf notes.tar.gz -C restore"
+explain = "`-C DIR` changes into DIR before extracting. Modern tar detects compression itself, so `tar xf` works too."
+[[step.check]]
+type = "path_exists"
+path = "restore/notes.txt"
+dir = false
+[[step.check]]
+type = "path_exists"
+path = "restore/todo.txt"
+dir = false
+
+[[step]]
+kind = "do"
+prompt = "Challenge: compress just `readme.md` with gzip, on its own, without tar."
+hint = "`gzip FILE`."
+answer = "gzip readme.md"
+explain = "gzip compresses one file and replaces it with `readme.md.gz`. `gunzip readme.md.gz` restores it. To bundle several files, you need tar."
+[[step.check]]
+type = "path_exists"
+path = "readme.md.gz"
+[[step.check]]
+type = "path_absent"
+path = "readme.md"

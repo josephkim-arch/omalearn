@@ -1,0 +1,82 @@
+id = "omarchy-02-themes-fonts"
+title = "Themes, backgrounds and fonts"
+level = "beginner"
+summary = "omarchy theme current/list/set/switcher, theme bg, font current/list/set"
+intro = """
+An Omarchy theme recolors the whole desktop at once: terminal, bar, editor,
+browser chrome, lock screen and background. Fonts work the same way: one
+command switches the monospace font everywhere.
+
+```bash
+omarchy theme list
+omarchy theme set "Tokyo Night"
+```
+
+Names with spaces need quotes. The lower-case form `tokyo-night` also works.
+"""
+
+[[cmd]]
+name = "omarchy theme"
+usage = "omarchy theme current|list|set NAME|switcher|bg next"
+desc = "Show, list, apply and pick themes; cycle the theme's backgrounds."
+example = "omarchy theme set \"Catppuccin\""
+
+[[cmd]]
+name = "omarchy font"
+usage = "omarchy font current|list|set NAME"
+desc = "Show, list and set the system monospace font."
+example = "omarchy font set \"JetBrainsMono Nerd Font\""
+
+[[step]]
+kind = "explore"
+prompt = "Which theme are you using right now?"
+command = "omarchy theme current"
+explain = "The name is read from `~/.local/state/omarchy/current/theme.name`."
+
+[[step]]
+kind = "explore"
+prompt = "List every theme you can switch to."
+command = "omarchy theme list"
+explain = "The list merges the themes shipped with Omarchy and any you installed or made yourself in `~/.config/omarchy/themes/`. Most come in a dark and a *Light* variant."
+
+[[step]]
+kind = "type"
+prompt = "Apply the theme called *Tokyo Night*."
+hint = "`omarchy theme set`, and quote a name that has a space in it."
+answer = "omarchy theme set \"Tokyo Night\""
+accept = ['''^omarchy theme set ("Tokyo Night"|'Tokyo Night'|Tokyo\\ Night|tokyo-night|"tokyo-night")$''', '''^omarchy-theme-set ("Tokyo Night"|'Tokyo Night'|tokyo-night)$''']
+explain = "Without quotes the shell would pass two arguments, `Tokyo` and `Night`. The change applies everywhere within a second or two."
+
+[[step]]
+kind = "quiz"
+prompt = "What does `omarchy theme switcher` give you that `omarchy theme set` does not?"
+choices = [
+  "A visual picker with previews of every theme.",
+  "The ability to install themes from git.",
+  "A dark mode toggle.",
+  "Nothing, they are aliases.",
+]
+correct = 0
+explain = "The switcher is the visual way to pick; Super + Ctrl + T opens the theme menu from anywhere. `set` is for scripts and terminals. To install a theme from a git repository, use `omarchy theme install URL`."
+
+[[step]]
+kind = "type"
+prompt = "Each theme comes with several backgrounds. Switch to the next one."
+hint = "It's in the theme group, under `bg`."
+answer = "omarchy theme bg next"
+accept = ['^omarchy theme bg next$', '^omarchy-theme-bg-next$']
+explain = "`omarchy theme bg current` shows the active one, and `omarchy theme bg-switcher` opens a visual picker. Your own images go in `~/.config/omarchy/backgrounds/<theme-name>/`."
+
+[[step]]
+kind = "explore"
+prompt = "List the monospace fonts you can switch to."
+command = "omarchy font list"
+explain = "These are the installed monospace fonts. `omarchy install font` can add another Nerd Font and switch to it in one step."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: set the system monospace font to *JetBrainsMono Nerd Font*."
+hint = "Like `theme set`, but in the `font` group. Mind the spaces."
+answer = "omarchy font set \"JetBrainsMono Nerd Font\""
+accept = ['''^omarchy font set ("JetBrainsMono Nerd Font"|'JetBrainsMono Nerd Font')$''', '''^omarchy-font-set ("JetBrainsMono Nerd Font"|'JetBrainsMono Nerd Font')$''']
+explain = "The font changes in the terminal, the bar and other Omarchy apps. `omarchy font current` confirms it."

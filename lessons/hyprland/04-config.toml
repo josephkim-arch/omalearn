@@ -1,0 +1,133 @@
+id = "hyprland-04-config"
+title = "Hyprland's config files"
+level = "intermediate"
+summary = "~/.config/hypr/*.lua, hl.config, hyprctl reload, configerrors"
+intro = """
+Omarchy configures Hyprland in Lua. `~/.config/hypr/hyprland.lua` is the
+entry point: it loads Omarchy's defaults from `/usr/share/omarchy/default/hypr/`
+and then your override files, so your settings win:
+
+- `monitors.lua` displays
+- `input.lua` keyboard layout, touchpad, mouse
+- `bindings.lua` keybindings
+- `looknfeel.lua` gaps, borders, rounding, animations
+- `autostart.lua` programs to start at login
+
+```lua
+hl.config({ general = { gaps_out = 0 } })
+```
+"""
+
+[[cmd]]
+name = "hyprctl reload"
+usage = "hyprctl reload [config-only]"
+desc = "Re-read the Hyprland config files and apply them."
+example = "hyprctl reload"
+
+[[cmd]]
+name = "hyprctl configerrors"
+usage = "hyprctl configerrors"
+desc = "List errors from loading the config; empty means it loaded cleanly."
+example = "hyprctl configerrors"
+
+[[step]]
+kind = "explore"
+prompt = "Look at Omarchy's default Hyprland files: the layer underneath yours."
+command = "ls /usr/share/omarchy/default/hypr"
+explain = "These belong to the omarchy package and change with updates. Read them to learn what you can override, but put your changes in `~/.config/hypr/`."
+
+[[step]]
+kind = "do"
+prompt = "Your sandbox has a small copy of `~/.config/hypr`. Find which file sets `gaps_out`, searching the whole directory."
+hint = "`grep -r` searches every file under a directory; `-n` adds line numbers."
+answer = "grep -rn gaps_out ~/.config/hypr"
+setup = ["""mkdir -p ~/.config/hypr
+cat > ~/.config/hypr/hyprland.lua <<'LUA'
+-- Load Omarchy defaults, then personal overrides.
+require("default.hypr.omarchy")
+require("hypr.monitors")
+require("hypr.input")
+require("hypr.bindings")
+require("hypr.looknfeel")
+require("hypr.autostart")
+LUA
+cat > ~/.config/hypr/looknfeel.lua <<'LUA'
+-- Change the default Omarchy look'n'feel.
+hl.config({
+  general = {
+    gaps_in = 5,
+    gaps_out = 10,
+    border_size = 2,
+  },
+})
+LUA
+cat > ~/.config/hypr/input.lua <<'LUA'
+-- Keep only your personal input overrides here.
+hl.config({
+  input = {
+    kb_layout = "us",
+    repeat_rate = 40,
+  },
+})
+LUA
+echo '-- Personal keybindings.' > ~/.config/hypr/bindings.lua
+echo '-- Displays.' > ~/.config/hypr/monitors.lua
+echo '-- Programs to start at login.' > ~/.config/hypr/autostart.lua"""]
+explain = "`grep -rn` is the fastest way to find where a setting lives, in your files or in `/usr/share/omarchy/default/hypr`."
+[[step.check]]
+type = "command_regex"
+pattern = '\bgrep\b'
+[[step.check]]
+type = "output_contains"
+text = "looknfeel.lua"
+
+[[step]]
+kind = "do"
+prompt = "Remove the outer gaps for good: change `gaps_out = 10` to `gaps_out = 0` in `~/.config/hypr/looknfeel.lua`, without opening an editor."
+hint = "`sed -i 's/OLD/NEW/' FILE` edits a file in place."
+answer = "sed -i 's/gaps_out = 10/gaps_out = 0/' ~/.config/hypr/looknfeel.lua"
+explain = "`sed -i` rewrites the file. In an editor you would simply change the number."
+[[step.check]]
+type = "file_regex"
+path = ".config/hypr/looknfeel.lua"
+pattern = 'gaps_out\s*=\s*0\s*,'
+[[step.check]]
+type = "file_contains"
+path = ".config/hypr/looknfeel.lua"
+text = "gaps_in = 5"
+
+[[step]]
+kind = "type"
+prompt = "Make the running Hyprland pick up the edited file."
+hint = "Ask hyprctl to re-read the config."
+answer = "hyprctl reload"
+accept = ['^hyprctl reload( config-only)?$', '^omarchy restart hyprctl$', '^omarchy-restart-hyprctl$']
+explain = "`hyprctl reload` re-reads every config file. Omarchy's `omarchy restart hyprctl` does the same and also works from outside the Hyprland session."
+
+[[step]]
+kind = "explore"
+prompt = "After a reload, check whether Hyprland reported any config errors. Empty output means none."
+command = "hyprctl configerrors"
+explain = "A typo in a `.lua` file shows up here, and Hyprland also displays it in a red banner at the top of the screen."
+
+[[step]]
+kind = "quiz"
+prompt = "You want a German keyboard layout as well as US. Which file gets the `kb_layout` setting?"
+choices = ["`~/.config/hypr/input.lua`", "`~/.config/hypr/monitors.lua`", "`~/.config/hypr/looknfeel.lua`", "`/usr/share/omarchy/default/hypr/input.lua`"]
+correct = 0
+explain = "Keyboard, mouse and touchpad settings live in `input.lua`. Never edit the copy under `/usr/share`: the next update replaces it."
+
+[[step]]
+kind = "do"
+prompt = "Challenge: in `~/.config/hypr/input.lua`, change the keyboard layout from `\"us\"` to `\"us,de\"`."
+hint = "Same `sed -i 's/.../.../'` trick. Inside single quotes, double quotes need no escaping."
+answer = "sed -i 's/kb_layout = \"us\"/kb_layout = \"us,de\"/' ~/.config/hypr/input.lua"
+explain = "To switch between the two, also add `grp:alts_toggle` to `kb_options` (Left Alt + Right Alt), as the commented example in Omarchy's `input.lua` template shows. `hyprctl devices` lists each keyboard's active layout."
+[[step.check]]
+type = "file_regex"
+path = ".config/hypr/input.lua"
+pattern = 'kb_layout\s*=\s*"us,\s*de"'
+[[step.check]]
+type = "file_contains"
+path = ".config/hypr/input.lua"
+text = "repeat_rate = 40"

@@ -1,0 +1,142 @@
+id = "perms-02-chmod"
+title = "chmod: changing permissions"
+level = "intermediate"
+summary = "Symbolic (u+x, go-w) and octal (755, 640) modes"
+intro = """
+`chmod` changes permissions. You can describe the change **symbolically** or set all bits at once in **octal**.
+
+```bash
+chmod u+x backup.sh      # add execute for the owner
+chmod go-rwx secret.txt  # remove everything from group and others
+chmod 644 notes.txt      # rw-r--r--
+chmod -R go+rX site      # recursive, X = x only on directories
+```
+
+You can only chmod files you own (or use sudo).
+"""
+
+[[cmd]]
+name = "chmod (symbolic)"
+usage = "chmod [ugoa][+-=][rwxX] FILE"
+desc = "u user, g group, o others, a all; + add, - remove, = set exactly. X adds x only to directories and already-executable files."
+example = "chmod g+w,o-r shared.txt"
+
+[[cmd]]
+name = "chmod (octal)"
+usage = "chmod NNN FILE"
+desc = "One digit per user/group/other, r=4 w=2 x=1. Common: 755, 644, 700, 600."
+example = "chmod 600 ~/.ssh/id_ed25519"
+
+[[cmd]]
+name = "chmod -R"
+usage = "chmod -R MODE DIR"
+desc = "Apply MODE to DIR and everything inside it."
+example = "chmod -R go-w ~/projects"
+
+[[step]]
+kind = "read"
+prompt = """
+Each octal digit is a sum of r=4, w=2, x=1: `7` = `rwx`, `6` = `rw-`, `5` = `r-x`, `4` = `r--`, `0` = `---`.
+
+Common modes:
+
+- `755`: programs and normal directories
+- `644`: normal files
+- `700`: private directory
+- `600`: private file (SSH keys, tokens)
+
+Use symbolic mode to *change* one bit and keep the rest; use octal to *set* the whole mode.
+"""
+
+[[step]]
+kind = "do"
+prompt = "Make `backup.sh` executable for its owner only, leaving the other bits alone."
+hint = "Symbolic: who (`u`), add (`+`), what (`x`)."
+answer = "chmod u+x backup.sh"
+explain = "`chmod +x` without a *who* adds x for everyone not blocked by your umask, usually giving 755."
+setup = [
+  "printf '#!/bin/bash\\necho backing up\\n' > ~/backup.sh",
+  "echo 'api-token-123' > ~/secret.txt",
+  "echo 'shopping: milk' > ~/notes.txt",
+  "chmod 644 ~/backup.sh ~/secret.txt ~/notes.txt",
+  "mkdir -p ~/public && chmod 700 ~/public",
+]
+[[step.check]]
+type = "file_mode"
+path = "backup.sh"
+mode = "744"
+
+[[step]]
+kind = "do"
+prompt = "Take away every permission from group and others on `secret.txt`."
+hint = "Two *who* letters at once, then `-` and the three permission letters."
+answer = "chmod go-rwx secret.txt"
+explain = "Result: `rw-------` (600). `chmod go= secret.txt` does the same: `=` with nothing sets them to none."
+[[step.check]]
+type = "file_mode"
+path = "secret.txt"
+mode = "600"
+
+[[step]]
+kind = "quiz"
+prompt = "What does `chmod 640 file` produce?"
+choices = [
+  "-rw-r-----",
+  "-rwxr-----",
+  "-rw-rw----",
+  "-r--r-----",
+]
+correct = 0
+explain = "6 = 4+2 = `rw-`, 4 = `r--`, 0 = `---`."
+
+[[step]]
+kind = "do"
+prompt = "Using octal, set `notes.txt` to: owner read and write, group read, others nothing."
+hint = "Add up r=4, w=2, x=1 for each of the three groups."
+answer = "chmod 640 notes.txt"
+explain = "Octal always sets all nine bits, whatever they were before."
+[[step.check]]
+type = "file_mode"
+path = "notes.txt"
+mode = "640"
+[[step.check]]
+type = "command_regex"
+pattern = 'chmod 0?640 '
+
+[[step]]
+kind = "do"
+prompt = "Open up the `public` directory: everyone may list and enter it, only you may add or remove files."
+hint = "Owner `rwx`, group and others `r-x`. In octal that's three digits."
+answer = "chmod 755 public"
+explain = "`chmod go+rx public` gets the same result symbolically."
+[[step.check]]
+type = "file_mode"
+path = "public"
+mode = "755"
+
+[[step]]
+kind = "do"
+prompt = "Everything in `site/` is private right now. Recursively let group and others read every file and enter every directory, without making the files executable."
+hint = "`chmod -R` with a symbolic mode. Capital `X` adds execute to directories only (and files that already had it)."
+answer = "chmod -R go+rX site"
+explain = "With a lowercase `x`, `index.html` and `main.css` would become executable too. `chmod -R 755` has the same problem."
+setup = [
+  "mkdir -p ~/site/css && touch ~/site/index.html ~/site/css/main.css",
+  "chmod 600 ~/site/index.html ~/site/css/main.css && chmod 700 ~/site ~/site/css",
+]
+[[step.check]]
+type = "file_mode"
+path = "site/index.html"
+mode = "644"
+[[step.check]]
+type = "file_mode"
+path = "site/css/main.css"
+mode = "644"
+[[step.check]]
+type = "file_mode"
+path = "site/css"
+mode = "755"
+[[step.check]]
+type = "file_mode"
+path = "site"
+mode = "755"

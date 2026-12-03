@@ -1,0 +1,142 @@
+id = "pipes-04-tee-xargs-subst"
+title = "tee, xargs and $( )"
+level = "intermediate"
+summary = "Split output, turn input into arguments, embed commands"
+intro = """
+Three tools fill the gaps pipes leave:
+
+- `tee FILE` copies its input to FILE *and* to stdout, so you can save and watch at once.
+- `xargs CMD` turns its input, split on whitespace, into arguments for CMD, for commands like `rm` that don't read stdin.
+- `$(CMD)` runs CMD and pastes its output into the current command line.
+
+```bash
+ls /etc | tee etc.txt
+find . -name '*.tmp' | xargs rm
+echo "Today is $(date +%A)"
+```
+"""
+
+[[cmd]]
+name = "tee"
+usage = "CMD | tee [-a] FILE"
+desc = "Write input to FILE and stdout; -a appends."
+example = "echo 'nameserver 1.1.1.1' | sudo tee -a /etc/resolv.conf"
+
+[[cmd]]
+name = "xargs"
+usage = "CMD | xargs [-0] [-n N] COMMAND"
+desc = "Run COMMAND with the input's whitespace-separated words as arguments; -0 splits on NUL instead (pair with find -print0)."
+example = "find . -name '*.log' -print0 | xargs -0 wc -l"
+
+[[cmd]]
+name = "$( )"
+usage = "$(COMMAND)"
+desc = "Command substitution: replaced by COMMAND's output. Quote it: \"$(...)\"."
+example = "cp notes.txt \"notes-$(date +%F).txt\""
+
+[[step]]
+kind = "do"
+prompt = "List `/etc` into `etc.txt` and see the list on screen at the same time."
+hint = "Pipe into the command named after a T-shaped pipe fitting."
+answer = "ls /etc | tee etc.txt"
+explain = "`tee` sits in the middle of pipelines too: `cmd | tee raw.txt | grep error`."
+[[step.check]]
+type = "file_contains"
+path = "etc.txt"
+text = "os-release"
+[[step.check]]
+type = "output_contains"
+text = "os-release"
+[[step.check]]
+type = "command_regex"
+pattern = '\|\s*tee '
+
+[[step]]
+kind = "quiz"
+prompt = "Why does `sudo echo 'x' > /etc/motd` fail with *Permission denied*?"
+choices = [
+  "echo can't be run with sudo",
+  "/etc/motd is read-only for everyone, even root",
+  "The redirect is done by your own, unprivileged shell, not by sudo",
+  "sudo needs -s for builtins",
+]
+correct = 2
+explain = "Your shell opens `/etc/motd` before sudo even starts. Only `echo` runs as root."
+
+[[step]]
+kind = "type"
+prompt = "Write `hello` into `/etc/motd` as root, replacing its contents, using `tee`."
+answer = "echo hello | sudo tee /etc/motd"
+accept = [
+  '''^echo ("hello"|'hello'|hello) \| sudo tee /etc/motd( > ?/dev/null)?$''',
+]
+explain = "Now `tee` runs as root and opens the file itself. Add `-a` to append, and `> /dev/null` to hide the echo back to your screen."
+
+[[step]]
+kind = "do"
+prompt = "Write the line `Backup made on YYYY-MM-DD` (today's real date) into `today.txt`. `date +%F` prints the date in that format."
+hint = "Put `$(date +%F)` inside a double-quoted echo, then redirect to the file."
+answer = "echo \"Backup made on $(date +%F)\" > today.txt"
+explain = "Use double quotes: `$( )` is expanded inside them but not inside single quotes."
+[[step.check]]
+type = "file_regex"
+path = "today.txt"
+pattern = 'Backup made on \d{4}-\d{2}-\d{2}'
+[[step.check]]
+type = "command_regex"
+pattern = '\$\(date'
+
+[[step]]
+kind = "do"
+prompt = "Delete every `.tmp` file under `trash` by piping `find`'s results into `xargs`. Keep `trash/keep.txt`."
+hint = "`find trash -name '*.tmp'` prints the paths; `xargs rm` turns them into `rm` arguments."
+answer = "find trash -name '*.tmp' | xargs rm"
+explain = "`rm` ignores stdin, so `find ... | rm` would do nothing. xargs bridges the gap."
+setup = [
+  "mkdir -p ~/trash/sub",
+  "touch ~/trash/a.tmp ~/trash/sub/b.tmp ~/trash/keep.txt",
+]
+[[step.check]]
+type = "path_absent"
+path = "trash/a.tmp"
+[[step.check]]
+type = "path_absent"
+path = "trash/sub/b.tmp"
+[[step.check]]
+type = "path_exists"
+path = "trash/keep.txt"
+[[step.check]]
+type = "command_regex"
+pattern = 'xargs'
+
+[[step]]
+kind = "quiz"
+prompt = "Why do people write `find ... -print0 | xargs -0 rm` instead of `find ... | xargs rm`?"
+choices = [
+  "It's faster on large directories",
+  "It handles file names with spaces or newlines safely",
+  "It asks before deleting each file",
+  "It also deletes hidden files",
+]
+correct = 1
+explain = "xargs normally splits on whitespace, so `my file.tmp` becomes two arguments. NUL can't appear in file names, so `-print0`/`-0` is always safe."
+
+[[step]]
+kind = "do"
+prompt = "Show the line count of every `.txt` file under `docs`, plus the total, using `find` and `xargs`."
+hint = "Same pattern as before, with `wc -l` as the command."
+answer = "find docs -name '*.txt' | xargs wc -l"
+explain = "Given several files, `wc` adds a `total` line. `find docs -name '*.txt' -exec wc -l {} +` does the same without xargs."
+setup = [
+  "mkdir -p ~/docs/sub",
+  "printf '%s\\n' one two > ~/docs/a.txt",
+  "printf '%s\\n' one two three > ~/docs/b.txt",
+  "printf '%s\\n' 1 2 3 4 5 > ~/docs/sub/c.txt",
+  "echo 'not counted' > ~/docs/readme.md",
+]
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\s*10 total$'
+[[step.check]]
+type = "command_regex"
+pattern = 'xargs'

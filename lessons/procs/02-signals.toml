@@ -1,0 +1,124 @@
+id = "procs-02-signals"
+title = "Stopping processes: kill and signals"
+level = "intermediate"
+summary = "kill, kill -9, pkill, TERM vs KILL, exit codes"
+intro = """
+You stop a process by sending it a **signal**. Despite its name, `kill` just sends signals; the default is `TERM`, a polite request to exit.
+
+```bash
+kill 4321            # SIGTERM: please exit
+kill -9 4321         # SIGKILL: stop now, no cleanup
+pkill firefox        # signal by name instead of PID
+```
+
+You can signal your own processes; other users' need sudo.
+"""
+
+[[cmd]]
+name = "kill"
+usage = "kill [-SIGNAL] PID... · kill -l"
+desc = "Send a signal (default TERM) to processes by PID; -l lists signal names and numbers."
+example = "kill -9 4321"
+
+[[cmd]]
+name = "pkill"
+usage = "pkill [-SIGNAL] [-e] [-x] PATTERN"
+desc = "Signal processes by name; -e prints what was killed, -x exact name, -f match the full command line."
+example = "pkill -e chromium"
+
+[[cmd]]
+name = "killall"
+usage = "killall [-SIGNAL] NAME"
+desc = "Signal every process with exactly this name (from psmisc)."
+example = "killall btop"
+
+[[step]]
+kind = "read"
+prompt = """
+The signals you'll actually use:
+
+- `TERM` (15): default. The program may save work and clean up first.
+- `INT` (2): what `Ctrl+C` sends.
+- `KILL` (9): the kernel removes the process at once. It can't be caught or ignored, so nothing gets cleaned up.
+- `HUP` (1): *hang up*. Many daemons reload their config on it.
+- `STOP` / `CONT`: pause and resume (`Ctrl+Z` sends `TSTP`, a catchable cousin of STOP).
+
+When a process dies from a signal, its exit status is 128 + the signal number.
+"""
+
+[[step]]
+kind = "do"
+prompt = "List all signal names and their numbers."
+hint = "`kill` has a *list* flag."
+answer = "kill -l"
+explain = "Signals 1 to 31 have fixed meanings; the SIGRTMIN+N ones are for programs to use however they like."
+[[step.check]]
+type = "output_contains"
+text = "SIGKILL"
+[[step.check]]
+type = "command_regex"
+pattern = '^kill -l'
+
+[[step]]
+kind = "do"
+prompt = "`~/stuck` is a copy of `sleep`. On one line: start `./stuck 60` in the background, send it the default signal using its PID `$!`, then show how it died with `wait $!; echo $?`."
+hint = "`$!` is the PID of the last background job. `kill` with no signal option sends TERM."
+answer = "./stuck 60 & kill $!; wait $!; echo $?"
+explain = "143 = 128 + 15 (TERM). `wait` collects a background process's exit status."
+setup = ["cp /usr/bin/sleep ~/stuck"]
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^143$'
+[[step.check]]
+type = "command_regex"
+pattern = 'kill'
+
+[[step]]
+kind = "quiz"
+prompt = "A frozen program ignores `kill 4321`. What do you try next?"
+choices = [
+  "kill -1 4321",
+  "kill -9 4321",
+  "kill -15 4321",
+  "sudo kill 4321",
+]
+correct = 1
+explain = "`-9` sends KILL, which can't be ignored. `-15` is the same TERM you already sent; `-1` is HUP; sudo only matters for other users' processes."
+
+[[step]]
+kind = "do"
+prompt = "Do the same with SIGKILL instead, and compare the exit status."
+hint = "Add `-9` (or `-KILL`) to the kill command."
+answer = "./stuck 60 & kill -9 $!; wait $!; echo $?"
+explain = "137 = 128 + 9. In scripts and CI logs, 137 usually means *killed*, often by the out-of-memory killer."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^137$'
+[[step.check]]
+type = "command_regex"
+pattern = 'kill -(9|KILL|SIGKILL|s ?KILL)\b'
+
+[[step]]
+kind = "quiz"
+prompt = "Why send TERM first and only use KILL as a last resort?"
+choices = [
+  "KILL needs root",
+  "TERM is faster",
+  "TERM lets the program save state and clean up; KILL gives it no chance",
+  "KILL also kills the parent shell",
+]
+correct = 2
+explain = "Killed programs can leave lock files, half-written files or orphaned children behind. Give TERM a few seconds first."
+
+[[step]]
+kind = "do"
+prompt = "On one line: start two `./stuck 60` in the background, wait a second, then kill both by name with `pkill`, printing what it killed."
+hint = "Two `&`s, then `sleep 1;` to let them start, then pkill with its *echo* flag (`-e`)."
+answer = "./stuck 60 & ./stuck 60 & sleep 1; pkill -e stuck"
+explain = "The `sleep 1` gives both processes time to start. `pkill` matches part of the name, like `pgrep`: run `pgrep -l NAME` first to see what you would hit."
+[[step.check]]
+type = "output_regex"
+pattern = 'stuck killed \(pid \d+\)\s+stuck killed \(pid \d+\)'
+[[step.check]]
+type = "command_regex"
+pattern = 'pkill'

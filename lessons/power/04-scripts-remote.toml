@@ -1,0 +1,159 @@
+id = "power-04-scripts-remote"
+title = "Scripts, curl and ssh"
+level = "intermediate"
+summary = "shebang, chmod +x, $1, $#, $@, if, for, curl -LO, ssh"
+intro = """
+A script is a file of shell commands. The first line, the **shebang**, names
+the interpreter; `chmod +x` lets you run it as `./name.sh`.
+
+Inside a script, `$1`, `$2`... are the arguments, `$#` is how many there are,
+and `"$@"` is all of them.
+
+```bash
+#!/usr/bin/env bash
+if [ $# -eq 0 ]; then echo "usage: $0 NAME"; exit 1; fi
+for n in "$@"; do echo "Hello, $n"; done
+```
+"""
+
+[[cmd]]
+name = "shebang"
+usage = "#!/usr/bin/env bash"
+desc = "First line of a script: which interpreter runs it when executed directly."
+example = "#!/usr/bin/env bash"
+
+[[cmd]]
+name = "for / if"
+usage = "for X in LIST; do ...; done · if [ TEST ]; then ...; fi"
+desc = "Loop over words; run commands when a test is true."
+example = "for f in *.log; do gzip \"$f\"; done"
+
+[[cmd]]
+name = "curl"
+usage = "curl [-L] [-O | -o FILE] URL"
+desc = "Transfer data from a URL; -L follows redirects, -O saves under the remote name."
+example = "curl -LO https://example.com/file.tar.gz"
+
+[[cmd]]
+name = "ssh"
+usage = "ssh [-p PORT] USER@HOST [COMMAND]"
+desc = "Open a shell on another machine, or run one command there."
+example = "ssh alice@server.local uptime"
+
+[[step]]
+kind = "do"
+prompt = "`greet.sh` is in your home. Run it with bash, passing `World` as its argument."
+hint = "`bash FILE ARG`"
+answer = "bash greet.sh World"
+setup = ["""cat > ~/greet.sh <<'SH'
+echo "Hello, $1"
+SH"""]
+explain = "`bash greet.sh` works on any file, executable or not. Inside, `$1` became `World`."
+[[step.check]]
+type = "command_regex"
+pattern = 'greet\.sh'
+[[step.check]]
+type = "output_contains"
+text = "Hello, World"
+
+[[step]]
+kind = "quiz"
+prompt = "Why do scripts start with `#!/usr/bin/env bash`?"
+choices = [
+  "It tells the kernel which interpreter to run the file with when you execute it directly.",
+  "It is a comment for humans only.",
+  "It makes the file executable.",
+  "It is required for `$1` to work.",
+]
+correct = 0
+explain = "`#!` is the shebang. `/usr/bin/env bash` finds `bash` in your `PATH`; `#!/bin/bash` hard-codes the path. Without a shebang, what runs the file depends on who starts it."
+
+[[step]]
+kind = "do"
+prompt = "Insert the shebang `#!/usr/bin/env bash` as the first line of `greet.sh`."
+hint = "`sed -i '1i #!/usr/bin/env bash' greet.sh` inserts a line before line 1."
+answer = "sed -i '1i #!/usr/bin/env bash' greet.sh"
+explain = "`1i TEXT` is sed for *insert before line 1*. Single quotes stop bash from treating `!` as history expansion."
+[[step.check]]
+type = "file_regex"
+path = "greet.sh"
+pattern = '\A#!\s*/(usr/bin/env bash|usr/bin/bash|bin/bash)\s*\n'
+[[step.check]]
+type = "file_contains"
+path = "greet.sh"
+text = "echo \"Hello, $1\""
+
+[[step]]
+kind = "do"
+prompt = "Make `greet.sh` executable and run it directly as `./greet.sh` with the argument `Omarchy`, in one command line."
+hint = "`chmod +x FILE && ./FILE ARG`"
+answer = "chmod +x greet.sh && ./greet.sh Omarchy"
+explain = "`./` is needed because your current directory is not in `PATH`. Put personal scripts in `~/.local/bin`, which is in `PATH` on Omarchy, to run them from anywhere by name."
+[[step.check]]
+type = "command_regex"
+pattern = '\./greet\.sh'
+[[step.check]]
+type = "output_contains"
+text = "Hello, Omarchy"
+
+[[step]]
+kind = "do"
+prompt = "`count.sh` checks `$#` and loops over `\"$@\"`. Run it with three names: `ann`, `bob` and `cy`."
+hint = "`bash count.sh ann bob cy`, or make it executable first."
+answer = "bash count.sh ann bob cy"
+setup = ["""cat > ~/count.sh <<'SH'
+#!/usr/bin/env bash
+if [ $# -eq 0 ]; then
+  echo "usage: count.sh NAME..."
+  exit 1
+fi
+echo "Got $# names"
+for n in "$@"; do
+  echo "- $n"
+done
+SH"""]
+explain = "`[ $# -eq 0 ]` tests for no arguments; `exit 1` reports failure to the caller. `\"$@\"` in quotes keeps a name like `\"Mary Ann\"` as one item."
+[[step.check]]
+type = "command_regex"
+pattern = 'count\.sh\s+\S+\s+\S+\s+\S+'
+[[step.check]]
+type = "output_contains"
+text = "Got 3 names"
+[[step.check]]
+type = "output_contains"
+text = "- bob"
+
+[[step]]
+kind = "do"
+prompt = "Loops work at the prompt too. In one line, create `day1.md`, `day2.md` and `day3.md` with a `for` loop."
+hint = "`for i in 1 2 3; do touch \"day$i.md\"; done`"
+answer = "for i in 1 2 3; do touch \"day$i.md\"; done"
+explain = "`{1..3}` would generate the list for you: `for i in {1..3}`."
+[[step.check]]
+type = "command_regex"
+pattern = '\bfor\b'
+[[step.check]]
+type = "path_exists"
+path = "day1.md"
+[[step.check]]
+type = "path_exists"
+path = "day2.md"
+[[step.check]]
+type = "path_exists"
+path = "day3.md"
+
+[[step]]
+kind = "type"
+prompt = "Download `https://example.com/tools.tar.gz` and save it under its own file name, following any redirects."
+hint = "curl's flags for *follow redirects* and *save under the remote name*."
+answer = "curl -LO https://example.com/tools.tar.gz"
+accept = ['^curl (-LO|-OL|-L -O|-O -L) https://example\.com/tools\.tar\.gz$', '^curl -L(o| -o) tools\.tar\.gz https://example\.com/tools\.tar\.gz$', '^curl https://example\.com/tools\.tar\.gz (-LO|-OL|-L -O|-O -L)$']
+explain = "Without `-O` curl prints the file to the terminal. `-o NAME` picks a name yourself. Omarchy ships curl; `wget` may not be installed."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: open a shell on `server.local` as user `alice`. Its SSH server listens on port 2222."
+hint = "`ssh -p PORT USER@HOST`"
+answer = "ssh -p 2222 alice@server.local"
+accept = ['^ssh -p ?2222 alice@server\.local$', '^ssh alice@server\.local -p ?2222$', '^ssh -p ?2222 -l alice server\.local$']
+explain = "Add a command at the end to run it remotely and return: `ssh -p 2222 alice@server.local uptime`. A `Host` entry in `~/.ssh/config` lets you shorten all of this to `ssh myserver`."

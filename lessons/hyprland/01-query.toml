@@ -1,0 +1,67 @@
+id = "hyprland-01-query"
+title = "Asking Hyprland questions"
+level = "intermediate"
+summary = "hyprctl version, activewindow, clients, workspaces, monitors"
+intro = """
+Hyprland is the compositor that draws your windows. `hyprctl` talks to the
+running Hyprland over a socket: you can ask it about windows, workspaces and
+monitors, and tell it to do things.
+
+Questions are safe and need no `sudo`:
+
+```bash
+hyprctl activewindow   # the window that has focus
+hyprctl monitors       # resolution, scale, refresh rate
+```
+"""
+
+[[cmd]]
+name = "hyprctl (queries)"
+usage = "hyprctl version|activewindow|activeworkspace|clients|workspaces|monitors|binds|devices"
+desc = "Read the state of the running Hyprland."
+example = "hyprctl clients"
+
+[[step]]
+kind = "explore"
+prompt = "Ask Hyprland about the window that has focus right now."
+command = "hyprctl activewindow"
+explain = "That is this terminal: omalearn itself. `class` identifies the app (used in window rules), `workspace` and `at`/`size` say where it is, `floating` whether it tiles."
+
+[[step]]
+kind = "explore"
+prompt = "List every open window."
+command = "hyprctl clients"
+explain = "Hyprland calls windows *clients*. Each block has the same fields as `activewindow`. The `class` values are what window rules match on."
+
+[[step]]
+kind = "explore"
+prompt = "List the workspaces that exist right now."
+command = "hyprctl workspaces"
+explain = "Workspaces are created on demand and vanish when empty, so only the ones holding windows (or the focused one) appear. Special workspaces such as the scratchpad have negative IDs."
+
+[[step]]
+kind = "quiz"
+prompt = "Text looks too big on an external display. Which query shows each display's resolution and scale factor?"
+choices = ["`hyprctl monitors`", "`hyprctl devices`", "`hyprctl workspaces`", "`hyprctl systeminfo`"]
+correct = 0
+explain = "`hyprctl monitors` lists active outputs with mode, position and scale; `hyprctl monitors all` includes disabled ones. `devices` lists keyboards and mice."
+
+[[step]]
+kind = "explore"
+prompt = "Look at your monitors."
+command = "hyprctl monitors"
+explain = "The first line is the output name (`eDP-1` is usually a laptop panel, `DP-1` or `HDMI-A-1` external). Configs refer to monitors by that name or by `desc:` plus the description line."
+
+[[step]]
+kind = "explore"
+prompt = "Print the Hyprland version. Include it whenever you report a bug."
+command = "hyprctl version"
+explain = "Recent Hyprland releases can be configured in Lua, and Omarchy's config is Lua: `~/.config/hypr/*.lua`."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: show details of the workspace you are on (not every workspace, just the active one)."
+hint = "Same pattern as `activewindow`."
+answer = "hyprctl activeworkspace"
+accept = ['^hyprctl (-j )?activeworkspace$']
+explain = "`activeworkspace` shows the workspace's ID, monitor, window count and last focused window."

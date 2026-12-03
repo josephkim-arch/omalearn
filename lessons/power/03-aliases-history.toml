@@ -1,0 +1,107 @@
+id = "power-03-aliases-history"
+title = "Aliases, functions and history"
+level = "intermediate"
+summary = "alias, functions, ~/.bashrc, type, !!, !$"
+intro = """
+An **alias** is a short name for a longer command; a **function** is a small
+named script that can take arguments. Typed at the prompt, both vanish when
+the terminal closes. Put them in `~/.bashrc`, which bash reads at the start of
+every interactive shell, to keep them.
+
+```bash
+alias ll='ls -lah'
+mkcd() { mkdir -p "$1" && cd "$1"; }
+```
+
+In this sandbox, your `~/.bashrc` is read before every command, so additions
+work on your next line.
+"""
+
+[[cmd]]
+name = "alias"
+usage = "alias NAME='COMMAND'"
+desc = "Define a shortcut; put it in ~/.bashrc to keep it. `alias` alone lists them, `unalias NAME` removes one."
+example = "alias ll='ls -lah'"
+
+[[cmd]]
+name = "history expansion"
+usage = "!! · !$ · !N · sudo !!"
+desc = "!! repeats the last command, !$ is its last argument, !N runs history entry N."
+example = "sudo !!"
+
+[[step]]
+kind = "do"
+prompt = "Add an alias `ll` for `ls -lah` to the end of `~/.bashrc`, so it is there in every new shell."
+hint = "`echo \"alias ll='ls -lah'\" >> ~/.bashrc`. Double quotes outside, single inside, and `>>` to append."
+answer = "echo \"alias ll='ls -lah'\" >> ~/.bashrc"
+explain = "`>>` appends. A single `>` would replace your whole `~/.bashrc` with that one line."
+[[step.check]]
+type = "file_regex"
+path = ".bashrc"
+pattern = '''(?m)^alias ll=['"]ls -lah['"]\s*$'''
+
+[[step]]
+kind = "do"
+prompt = "Use your new alias."
+hint = "Just type its name."
+answer = "ll"
+explain = "Bash replaced `ll` with `ls -lah` before running it: long format, hidden files, human-readable sizes. In a normal terminal you would run `source ~/.bashrc` or open a new one first."
+[[step.check]]
+type = "command_regex"
+pattern = '^\s*ll\b'
+[[step.check]]
+type = "output_contains"
+text = ".bashrc"
+
+[[step]]
+kind = "do"
+prompt = "Aliases can't take arguments in the middle. Add a function `mkcd` to `~/.bashrc` that creates a directory and changes into it."
+hint = """`echo 'mkcd() { mkdir -p "$1" && cd "$1"; }' >> ~/.bashrc`. Single quotes keep `$1` from expanding now."""
+answer = """echo 'mkcd() { mkdir -p "$1" && cd "$1"; }' >> ~/.bashrc"""
+explain = "`$1` is the function's first argument. The `;` before `}` is required when a function sits on one line."
+[[step.check]]
+type = "file_regex"
+path = ".bashrc"
+pattern = 'mkcd\s*\(\)\s*\{[^}]*mkdir[^}]*cd[^}]*\}'
+
+[[step]]
+kind = "do"
+prompt = "Use `mkcd` to create `projects/demo` and land inside it."
+hint = "`mkcd projects/demo`"
+answer = "mkcd projects/demo"
+explain = "A function runs inside your current shell, so its `cd` sticks. A script can't do that: it runs in a child process, and its `cd` ends with it."
+[[step.check]]
+type = "cwd"
+path = "projects/demo"
+
+[[step]]
+kind = "quiz"
+prompt = "On Omarchy, `type ls` says `ls is aliased to 'eza -lh --group-directories-first --icons=auto'`. Where does that alias come from?"
+choices = [
+  "Omarchy's default bash config, which `~/.bashrc` sources from `$OMARCHY_PATH/default/bash/`.",
+  "The `ls` package was replaced by eza.",
+  "`/etc/profile`",
+  "Hyprland's config.",
+]
+correct = 0
+explain = "Omarchy's `~/.bashrc` sources its defaults first, then leaves room for yours below, so you can override any alias there. `\\ls` or `command ls` runs the real `ls` once, skipping the alias."
+
+[[step]]
+kind = "quiz"
+prompt = "You ran `mkdir -p ~/code/new-app`. What does typing `cd !$` do next?"
+choices = [
+  "`cd ~/code/new-app`",
+  "`cd` to your home",
+  "Repeats `mkdir -p ~/code/new-app`",
+  "`cd` to the previous directory",
+]
+correct = 0
+explain = "`!$` is the last word of the previous command. `!!` is the whole previous command, `!42` is entry 42 in `history`. `cd -` (not `!$`) goes back to the previous directory."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: `pacman -S htop` just failed because you forgot root. Re-run that exact command with sudo, without retyping it."
+hint = "`sudo`, then the history shortcut for the whole last command."
+answer = "sudo !!"
+accept = ['^sudo !!$']
+explain = "Bash shows the expanded command before running it. Press `Alt+.` to paste the previous command's last argument instead, the interactive cousin of `!$`."

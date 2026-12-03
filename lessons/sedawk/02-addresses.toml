@@ -1,0 +1,151 @@
+id = "sedawk-02-addresses"
+title = "Picking lines with sed"
+level = "intermediate"
+summary = "line numbers, /regex/, ranges, d, -n with p, -E"
+intro = """
+Every sed command can start with an **address** that says which lines it applies to. Without one, it applies to every line.
+
+- `3` line 3, `3,5` lines 3 to 5, `$` the last line
+- `/ERROR/` lines matching a regex
+- `/^\\[database\\]/,/^$/` from a matching line through the next match
+
+```bash
+sed '/DEBUG/d' app.log          # d: delete matching lines from the output
+sed -n '/ERROR/p' app.log       # -n: print nothing by default; p: print this line
+```
+"""
+
+[[cmd]]
+name = "sed -n p"
+usage = "sed -n 'ADDRESSp' FILE"
+desc = "-n turns off automatic printing, so only lines the p command prints appear."
+example = "sed -n '3,5p' app.log"
+
+[[cmd]]
+name = "sed d"
+usage = "sed '/REGEX/d' FILE"
+desc = "Delete addressed lines from the output (or from the file with -i)."
+example = "sed '/^#/d; /^$/d' site.conf"
+
+[[cmd]]
+name = "sed ranges"
+usage = "sed -n '/START/,/END/p' FILE"
+desc = "An address pair covers every line from a START match through the next END match. Line numbers and $ (last line) work too."
+example = "sed -n '/^\\[database\\]/,/^$/p' site.conf"
+
+[[cmd]]
+name = "sed -E"
+usage = "sed -E 's/(GROUP)/\\1/' FILE"
+desc = "Extended regex: ( ) | + ? {n} need no backslashes. \\1, \\2 in the replacement insert what each group matched."
+example = "sed -E 's/^([0-9]{4})-([0-9]{2})-([0-9]{2})/\\3.\\2.\\1/' app.log"
+
+[[step]]
+kind = "do"
+prompt = "Print only lines 3 to 5 of `app.log`, using sed."
+hint = "`-n` turns off automatic printing. Then address lines 3 to 5 and print them with the `p` command."
+answer = "sed -n '3,5p' app.log"
+explain = "`sed -n '$p'` prints the last line, `sed -n '5,$p'` line 5 to the end. Quote scripts containing `$` so the shell leaves it alone."
+setup = [
+  '''printf '%s\n' '2026-12-01 09:00:01 INFO boot ok' '2026-12-01 09:00:02 DEBUG loading plugins' '2026-12-01 09:00:03 INFO listening on :8080' '2026-12-01 09:05:10 WARN slow request /api/users 1200ms' '2026-12-01 09:07:44 DEBUG cache hit /api/users' '2026-12-01 09:10:00 ERROR db timeout after 5000ms' '2026-12-01 09:10:01 INFO retrying db' '2026-12-01 09:10:02 INFO db ok' > ~/app.log''',
+  '''printf '%s\n' '# site config' '[server]' 'host = 0.0.0.0' 'port = 8080' '' '[database]' 'host = db.local' 'port = 5432' 'user = app' '' '# cache settings' '[cache]' 'ttl = 300' > ~/site.conf''',
+]
+[[step.check]]
+type = "output_regex"
+pattern = '^2026-12-01 09:00:03 INFO listening on :8080\n2026-12-01 09:05:10 WARN slow request /api/users 1200ms\n2026-12-01 09:07:44 DEBUG cache hit /api/users\n?$'
+[[step.check]]
+type = "command_regex"
+pattern = '(^|\|\s*)sed '
+
+[[step]]
+kind = "quiz"
+prompt = "What does `sed '3p' app.log` print, without `-n`?"
+choices = [
+  "Only line 3",
+  "Every line, with line 3 printed twice",
+  "Every line except line 3",
+  "An error: p needs -n",
+]
+correct = 1
+explain = "sed prints every line when it's done with it. `p` prints line 3 an extra time. `-n` switches off the automatic printing, leaving only what `p` prints."
+
+[[step]]
+kind = "do"
+prompt = "Using sed, print `app.log` without the `DEBUG` lines."
+hint = "Address the lines with `/DEBUG/`, then use the *delete* command."
+answer = "sed '/DEBUG/d' app.log"
+explain = "`d` drops the line from the output, not from the file (unless you add `-i`). `grep -v DEBUG` does the same; sed wins once you combine it with other edits."
+[[step.check]]
+type = "output_contains"
+text = "ERROR db timeout"
+[[step.check]]
+type = "output_not_contains"
+text = "DEBUG"
+[[step.check]]
+type = "command_regex"
+pattern = '(^|\|\s*)sed '
+
+[[step]]
+kind = "do"
+prompt = "Print only the `[database]` section of `site.conf`: from the `[database]` line down to the next blank line."
+hint = "Range `/START/,/END/` with `-n` and `p`. `[` and `]` are special in regex: escape them as `\\[` and `\\]`. `^$` matches an empty line."
+answer = "sed -n '/^\\[database\\]/,/^$/p' site.conf"
+explain = "The range starts at the first line matching START and ends at the next line matching END. If END never matches, it runs to the end of the file."
+[[step.check]]
+type = "output_contains"
+text = "host = db.local"
+[[step.check]]
+type = "output_contains"
+text = "user = app"
+[[step.check]]
+type = "output_not_contains"
+text = "8080"
+[[step.check]]
+type = "output_not_contains"
+text = "ttl"
+
+[[step]]
+kind = "do"
+prompt = "Print `site.conf` without its comment lines (starting with `#`) and without blank lines."
+hint = "Two delete commands, one per kind of line. `^#` matches a line starting with `#`, `^$` an empty line. Separate commands with `;` or use `-e` twice."
+answer = "sed '/^#/d; /^$/d' site.conf"
+explain = "With `-E` one address does both: `sed -E '/^(#|$)/d' site.conf`. This is the quickest way to see what a long config file actually sets."
+[[step.check]]
+type = "output_contains"
+text = "[cache]\nttl = 300"
+[[step.check]]
+type = "output_not_contains"
+text = "#"
+[[step.check]]
+type = "output_not_contains"
+text = "\n\n"
+
+[[step]]
+kind = "do"
+prompt = "Print `app.log` with every date rewritten from `2026-12-01` to `01.12.2026` (day, month, year)."
+hint = "With `-E`, `([0-9]{4})` captures four digits as group 1. Capture year, month and day, then put them back as `\\3.\\2.\\1`."
+answer = "sed -E 's/^([0-9]{4})-([0-9]{2})-([0-9]{2})/\\3.\\2.\\1/' app.log"
+explain = "Without `-E` you'd need `\\(`, `\\)` and `\\{4\\}`. `\\1`..`\\9` insert what each group matched; `&` inserts the whole match."
+[[step.check]]
+type = "output_contains"
+text = "01.12.2026 09:10:00 ERROR db timeout"
+[[step.check]]
+type = "output_contains"
+text = "01.12.2026 09:00:01 INFO boot ok"
+
+[[step]]
+kind = "do"
+prompt = "Challenge: with sed, change the database host in `site.conf` to `host = db.internal`, in place. The `[server]` host must stay `0.0.0.0`."
+hint = "Put the section range from before in front of an `s` command: `/START/,/END/ s/OLD/NEW/`."
+answer = "sed -i '/^\\[database\\]/,/^$/ s/^host = .*/host = db.internal/' site.conf"
+explain = "Addresses work in front of any command, `s` included. This is how you edit one section of an INI-style file without touching the others."
+[[step.check]]
+type = "file_contains"
+path = "site.conf"
+text = "host = db.internal"
+[[step.check]]
+type = "file_contains"
+path = "site.conf"
+text = "host = 0.0.0.0"
+[[step.check]]
+type = "command_regex"
+pattern = '(^|\|\s*)sed '

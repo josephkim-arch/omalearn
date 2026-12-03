@@ -1,0 +1,99 @@
+id = "systemd-03-user-units"
+title = "Your own services and timers"
+level = "intermediate"
+summary = "systemctl --user, ~/.config/systemd/user, daemon-reload, list-timers"
+intro = """
+Besides the system instance, systemd runs one instance for you while you are
+logged in. Audio (PipeWire), Omarchy's crash notifier and other desktop
+helpers are **user units**. Add `--user` and every systemctl command works on
+them, with no `sudo`.
+
+Your own user units go in `~/.config/systemd/user/`.
+
+```bash
+systemctl --user status pipewire --no-pager
+```
+"""
+
+[[cmd]]
+name = "systemctl --user"
+usage = "systemctl --user COMMAND [UNIT]"
+desc = "Run any systemctl command against your per-user systemd instance; no sudo."
+example = "systemctl --user restart pipewire"
+
+[[cmd]]
+name = "systemctl list-timers"
+usage = "systemctl [--user] list-timers [--all] [--no-pager]"
+desc = "Show timers with their next and last run times."
+example = "systemctl list-timers --no-pager"
+
+[[step]]
+kind = "explore"
+prompt = "List the services running in your user session."
+command = "systemctl --user list-units --type=service --no-pager"
+explain = "Look for `pipewire`, `wireplumber` and the `omarchy-*` helpers. They start with your login and stop when you log out."
+
+[[step]]
+kind = "explore"
+prompt = "Check Omarchy's crash notifier, a user service shipped by the omarchy package."
+command = "systemctl --user status omarchy-crash-watch --no-pager"
+explain = "The *Loaded* line points into `/usr/lib/systemd/user/`, where packages put user units. Your own go in `~/.config/systemd/user/`, which takes precedence."
+
+[[step]]
+kind = "do"
+prompt = "Your home has a unit file `hello.service`. Move it into the directory where systemd looks for your own user units (create the directory first)."
+hint = "`mkdir -p ~/.config/systemd/user`, then `mv` the file there. Join the two with `&&`."
+answer = "mkdir -p ~/.config/systemd/user && mv hello.service ~/.config/systemd/user/"
+setup = ["""cat > ~/hello.service <<'UNIT'
+[Unit]
+Description=Say hello
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/echo hello from systemd
+
+[Install]
+WantedBy=default.target
+UNIT"""]
+explain = "`Type=oneshot` runs the command once and finishes. `WantedBy=default.target` is what `enable` hooks it into: your login session."
+[[step.check]]
+type = "path_exists"
+path = ".config/systemd/user/hello.service"
+dir = false
+[[step.check]]
+type = "path_absent"
+path = "hello.service"
+
+[[step]]
+kind = "type"
+prompt = "systemd doesn't know about the new file yet. Tell your user instance to re-read its unit files."
+hint = "The same reload as for system units, aimed at your user instance."
+answer = "systemctl --user daemon-reload"
+accept = ['^systemctl --user daemon-reload$', '^systemctl daemon-reload --user$']
+explain = "Without `--user` you would reload the system instance, which needs sudo and doesn't look in your home."
+
+[[step]]
+kind = "explore"
+prompt = "Timers are systemd's cron. List the system timers and when each fires next."
+command = "systemctl list-timers --no-pager"
+explain = "Each `.timer` activates the matching `.service` (see the ACTIVATES column). `systemctl --user list-timers` shows your own."
+
+[[step]]
+kind = "quiz"
+prompt = "Where does a timer's output go when its service runs?"
+choices = [
+  "Into the journal, under the service's name (`journalctl -u NAME.service`).",
+  "Emailed to root.",
+  "Into a file next to the timer.",
+  "It is discarded.",
+]
+correct = 0
+explain = "Everything a unit prints lands in the journal, tagged with the unit name. Unlike cron, nothing is emailed. The next lesson covers reading it."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: enable your `hello` user service and start it right away, in one command."
+hint = "`--user`, `enable`, and the flag that also starts it now."
+answer = "systemctl --user enable --now hello"
+accept = ['^systemctl --user enable --now hello(\.service)?$', '^systemctl --user --now enable hello(\.service)?$', '^systemctl --user enable hello(\.service)? --now$', '^systemctl enable --user --now hello(\.service)?$']
+explain = "It runs once now and at each login. `journalctl --user -u hello` would show `hello from systemd`."

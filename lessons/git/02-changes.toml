@@ -1,0 +1,157 @@
+id = "git-02-changes"
+title = "Seeing what changed"
+level = "beginner"
+summary = "git diff, diff --staged, show, log -p, .gitignore"
+intro = """
+Before you commit, check what you're about to record. `git diff` compares your files with the staging area, `git diff --staged` compares the staging area with the last commit. `git show` displays one commit and its changes, `git log -p` does it for the whole history.
+
+A diff marks removed lines with `-` and added lines with `+`. A changed line shows up as one of each.
+
+```bash
+git diff              # edited, not yet staged
+git diff --staged     # staged, about to be committed
+git show HEAD~1       # the commit before the latest
+```
+
+A `.gitignore` file lists names git should never offer to track: logs, build output, secrets.
+"""
+
+[[cmd]]
+name = "git diff"
+usage = "git diff [--staged] [PATH...]"
+desc = "Show unstaged changes; --staged (same as --cached) shows what the next commit would record."
+example = "git diff --staged README.md"
+
+[[cmd]]
+name = "git show"
+usage = "git show [COMMIT]"
+desc = "Show a commit's author, date, message and changes; defaults to HEAD, the latest commit."
+example = "git show HEAD~2"
+
+[[cmd]]
+name = "git log -p"
+usage = "git log -p [PATH...]"
+desc = "Show history with each commit's patch; add a path to limit it to commits touching that file."
+example = "git log -p -n 3 README.md"
+
+[[cmd]]
+name = ".gitignore"
+usage = "one pattern per line"
+desc = "Untracked files matching a pattern are left out of git status and git add; a trailing / matches directories only. Already tracked files are not affected."
+example = "printf '*.log\\nbuild/\\n' > .gitignore"
+
+[[step]]
+kind = "do"
+prompt = "In the `recipes` repository you edited `pancakes.md` but don't remember how. Go there and show your unstaged changes."
+hint = "`cd recipes`, then ask git for the *diff*."
+answer = "cd ~/recipes && git diff"
+explain = "The line starting with `+` was added since the last commit. The header `@@ -2,3 +2,4 @@` means: from line 2, 3 lines in the old file became 4 lines in the new one. The unmarked lines are context."
+setup = [
+  "git config --global user.name Learner && git config --global user.email learner@example.com && git config --global init.defaultBranch main",
+  "mkdir -p ~/recipes && cd ~/recipes && git init -q && printf '# Pancakes\\n- 200 g flour\\n- 2 eggs\\n' > pancakes.md && git add pancakes.md && git commit -qm 'Add pancakes' && printf -- '- 300 ml milk\\n' >> pancakes.md && git commit -qam 'Add milk'",
+  "cd ~/recipes && printf -- '- 30 g butter\\n' >> pancakes.md",
+]
+[[step.check]]
+type = "command_regex"
+pattern = 'git diff( --)?( (\./)?pancakes\.md| \.)?\s*$'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\+- 30 g butter'
+[[step.check]]
+type = "cwd"
+path = "recipes"
+
+[[step]]
+kind = "quiz"
+prompt = "You change the line `- 2 eggs` to `- 3 eggs` and run `git diff`. How does git show it?"
+choices = [
+  "`-- 2 eggs` followed by `+- 3 eggs`",
+  "`~- 3 eggs`",
+  "`+- 3 eggs` only",
+  "Nothing until the file is staged",
+]
+correct = 0
+explain = "Diffs work on whole lines: a changed line is the old line removed and the new one added. Add `--word-diff` to see only the changed words."
+
+[[step]]
+kind = "do"
+prompt = "Stage `pancakes.md`, then show exactly what the next commit will record."
+hint = "After `git add`, plain `git diff` is empty. It needs a flag to compare the staging area instead."
+answer = "git add pancakes.md && git diff --staged"
+explain = "`--staged` and `--cached` are synonyms. Plain `git diff` would print nothing now, because nothing is left unstaged."
+[[step.check]]
+type = "command_regex"
+pattern = 'git diff (--staged|--cached)'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\+- 30 g butter'
+
+[[step]]
+kind = "do"
+prompt = "Commit it with the message `Add butter`, then display that latest commit with its changes."
+hint = "`git commit -m`, then the command that *shows* a commit (it defaults to the latest)."
+answer = "git commit -m \"Add butter\" && git show"
+explain = "`git show` defaults to `HEAD`. Name another commit by hash, or relative to HEAD: `HEAD~1` is its parent, `HEAD~2` the one before."
+[[step.check]]
+type = "command_regex"
+pattern = 'git show'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\+- 30 g butter'
+
+[[step]]
+kind = "do"
+prompt = "Show the complete history of `pancakes.md`, with the changes each commit made."
+hint = "`git log` plus the flag that adds the *patch*."
+answer = "git log -p pancakes.md"
+explain = "Newest first, so the first ingredients are at the bottom. `git log -p -n 2` limits it to the last two commits; `git log --stat` lists only changed files and line counts."
+[[step.check]]
+type = "command_regex"
+pattern = '^git log\b.*(\s-p\b|--patch)'
+[[step.check]]
+type = "output_contains"
+text = "Add pancakes"
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\+- 200 g flour'
+
+[[step]]
+kind = "do"
+prompt = "`git status` keeps listing `debug.log` and the `build/` folder. Create a `.gitignore` in the repository that hides both."
+hint = "One pattern per line: `printf` with `\\n`, or two `echo ... >>`, writes both. A trailing `/` makes a pattern match only directories."
+answer = "printf 'debug.log\\nbuild/\\n' > .gitignore"
+setup = ["cd ~/recipes && mkdir -p build && printf 'binary\\n' > build/app && printf 'debug output\\n' > debug.log"]
+explain = "Run `git status`: only `.gitignore` itself is left as untracked. Commit it so everyone who clones the repo gets the same rules."
+[[step.check]]
+type = "file_regex"
+path = "recipes/.gitignore"
+pattern = '(?m)^(\*\.log|/?debug\.log)\s*$'
+[[step.check]]
+type = "file_regex"
+path = "recipes/.gitignore"
+pattern = '(?m)^/?build(/|/\*\*?)?\s*$'
+
+[[step]]
+kind = "quiz"
+prompt = "You add `*.md` to `.gitignore`. What happens to `pancakes.md`, which is already committed?"
+choices = [
+  "Git keeps tracking it; ignore rules only apply to untracked files",
+  "Git deletes it from the repository at the next commit",
+  "Git deletes the file from disk",
+  "It disappears from `git log`",
+]
+correct = 0
+explain = "`man gitignore`: *Files already tracked by Git are not affected.* To stop tracking a file but keep it on disk, run `git rm --cached FILE` and commit."
+
+[[step]]
+kind = "do"
+prompt = "Challenge: commit `.gitignore` with any message, then show that git now reports a clean working tree."
+hint = "`git add`, `git commit -m`, then the command that reports where files stand."
+answer = "git add .gitignore && git commit -m \"Ignore logs and build output\" && git status"
+explain = "Ignored files don't count: *nothing to commit, working tree clean* even though `debug.log` and `build/` are still on disk. `git status --ignored` lists them."
+[[step.check]]
+type = "command_regex"
+pattern = 'git status'
+[[step.check]]
+type = "output_contains"
+text = "working tree clean"

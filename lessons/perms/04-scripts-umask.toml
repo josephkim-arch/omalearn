@@ -1,0 +1,131 @@
+id = "perms-04-scripts-umask"
+title = "Executable scripts and umask"
+level = "intermediate"
+summary = "chmod +x, ./script, shebang lines, umask"
+intro = """
+A script is a text file of commands. To run it by name it needs two things: a **shebang** line saying which interpreter to use, and the **execute** bit.
+
+```bash
+printf '#!/bin/bash\\necho hi\\n' > hello.sh
+chmod +x hello.sh
+./hello.sh
+```
+
+`umask` decides which permissions new files *don't* get. It's why new files usually come out as 644 and directories as 755.
+"""
+
+[[cmd]]
+name = "chmod +x"
+usage = "chmod +x FILE"
+desc = "Make FILE executable so it can be run as ./FILE."
+example = "chmod +x deploy.sh"
+
+[[cmd]]
+name = "./script"
+usage = "./FILE · bash FILE"
+desc = "Run a program in the current directory; ./ is needed because . isn't in $PATH. bash FILE works without the x bit."
+example = "./deploy.sh"
+
+[[cmd]]
+name = "umask"
+usage = "umask [-S] [MASK]"
+desc = "Show or set the mask of permission bits removed from new files. 022 gives 644/755, 077 gives 600/700."
+example = "umask 077"
+
+[[step]]
+kind = "do"
+prompt = "Try to run the script `bin/backup.sh`."
+hint = "A path containing a `/` runs that exact file. Start it with `./` or just the folder name."
+answer = "./bin/backup.sh"
+explain = "*Permission denied*: the file is `rw-r--r--`, with no `x` anywhere."
+setup = [
+  "mkdir -p ~/bin",
+  "printf '#!/bin/bash\\necho backup complete\\n' > ~/bin/backup.sh",
+  "chmod 644 ~/bin/backup.sh",
+]
+[[step.check]]
+type = "output_contains"
+text = "Permission denied"
+[[step.check]]
+type = "command_regex"
+pattern = 'bin/backup\.sh'
+
+[[step]]
+kind = "do"
+prompt = "Make `bin/backup.sh` executable, then run it."
+hint = "`chmod +x`, then run it the same way as before."
+answer = "chmod +x bin/backup.sh && ./bin/backup.sh"
+explain = "`+x` with no *who* letter adds x for user, group and others (minus anything your umask blocks), giving 755."
+[[step.check]]
+type = "file_mode"
+path = "bin/backup.sh"
+mode = "755"
+[[step.check]]
+type = "output_contains"
+text = "backup complete"
+
+[[step]]
+kind = "quiz"
+prompt = "What does the first line `#!/bin/bash` of a script do?"
+choices = [
+  "It's a comment that documents the author's shell",
+  "It tells the kernel which interpreter to run the file with",
+  "It makes the file executable",
+  "It loads ~/.bashrc first",
+]
+correct = 1
+explain = "The kernel reads `#!` and runs `/bin/bash backup.sh`. `#!/usr/bin/env python3` finds python3 via `$PATH`. Without one, bash runs the file as a bash script itself."
+
+[[step]]
+kind = "quiz"
+prompt = "`deploy.sh` is executable and in the current directory, but typing `deploy.sh` says *command not found*. Why?"
+choices = [
+  "The current directory isn't in $PATH, so you must type ./deploy.sh",
+  "Scripts need the .sh extension removed",
+  "It needs sudo",
+  "The shebang line is missing",
+]
+correct = 0
+explain = "The shell looks for bare names only in `$PATH` directories. Put your own scripts in `~/.local/bin` (on Omarchy's PATH) to run them by name from anywhere."
+
+[[step]]
+kind = "read"
+prompt = """
+New files start from 666 (`rw-rw-rw-`) and directories from 777. The **umask** removes bits from that:
+
+- umask `022` (the usual default): files 644, directories 755
+- umask `077`: files 600, directories 700, private to you
+
+`umask` with no argument prints the current mask. Setting it lasts until the shell exits, so put it in `~/.bashrc` to make it permanent. In this sandbox every command line is a new shell, so set it on the same line as the commands it should affect.
+"""
+
+[[step]]
+kind = "do"
+prompt = "On one line, set a umask that makes new files private to you, then create `diary.txt` in your home."
+hint = "The mask that removes every bit for group and others is `077`. Separate the two commands with `;`."
+answer = "umask 077; touch ~/diary.txt"
+explain = "`diary.txt` is `rw-------` without any chmod. Some people set `umask 077` in `~/.bashrc`; then shared files need an explicit chmod."
+[[step.check]]
+type = "file_mode"
+path = "diary.txt"
+mode = "600"
+[[step.check]]
+type = "command_regex"
+pattern = 'umask 0?077'
+
+[[step]]
+kind = "do"
+prompt = "Write a script `~/hello.sh` that prints `hi there`, make it executable, and run it."
+hint = "`printf` with `\\n` between the lines writes the whole file in one go: a shebang, then `echo hi there`. Then chmod, then run it by path."
+answer = '''printf '#!/bin/bash\necho hi there\n' > ~/hello.sh && chmod +x ~/hello.sh && ~/hello.sh'''
+explain = "That's every shell script ever: a shebang, some commands, the x bit. The Power-User track writes bigger ones."
+[[step.check]]
+type = "file_regex"
+path = "hello.sh"
+pattern = '^#!'
+[[step.check]]
+type = "output_contains"
+text = "hi there"
+[[step.check]]
+type = "command_regex"
+pattern = '(^|&& ?|; ?)(\./|~/|/home/learner/)hello\.sh$'

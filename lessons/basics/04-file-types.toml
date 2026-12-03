@@ -1,0 +1,134 @@
+id = "basics-04-file-types"
+title = "What is this file?"
+level = "beginner"
+summary = "file, ls -l types, ln -s, du, tree views"
+intro = """
+Linux doesn't trust file extensions. A file called `photo.jpg` can hold plain text; a script needs no `.sh`. The `file` command looks at the contents and tells you what's really inside.
+
+The first character of an `ls -l` line gives the type: `-` regular file, `d` directory, `l` symbolic link.
+
+```bash
+file notes.jpg      # notes.jpg: ASCII text
+ls -l               # -rw-r--r-- ... / drwxr-xr-x ... / lrwxrwxrwx ...
+du -sh Downloads    # how much space a folder uses
+```
+"""
+
+[[cmd]]
+name = "file"
+usage = "file PATH..."
+desc = "Guess a file's type from its contents, not its name."
+example = "file Downloads/*"
+
+[[cmd]]
+name = "ln -s"
+usage = "ln -s TARGET LINKNAME"
+desc = "Create a symbolic link: a small file that points to another path."
+example = "ln -s ~/Dropbox/notes notes"
+
+[[cmd]]
+name = "du"
+usage = "du [-s] [-h] PATH..."
+desc = "Disk usage; -s one total per argument, -h human-readable sizes."
+example = "du -sh ~/Downloads"
+
+[[cmd]]
+name = "eza --tree"
+usage = "eza --tree [--level=N] [DIR]"
+desc = "Show a directory as a tree. Omarchy aliases lt to eza --tree --level=2 --long."
+example = "eza --tree --level=2 ~/projects"
+
+[[step]]
+kind = "read"
+prompt = """
+Three file types cover nearly everything you'll meet:
+
+- **regular file** (`-`): text, images, programs, archives
+- **directory** (`d`)
+- **symbolic link** (`l`): a pointer to another path, shown as `name -> target`
+
+There are a few more (`c`/`b` devices in `/dev`, `s` sockets, `p` pipes), but you rarely create those yourself.
+"""
+
+[[step]]
+kind = "do"
+prompt = "Find out what `files/notes.jpg` really contains."
+hint = "The command is named after what you're asking about."
+answer = "file files/notes.jpg"
+explain = "Despite the name, it's plain text. Image viewers would refuse it; `cat` would print it fine."
+setup = [
+  "mkdir -p ~/files",
+  "echo 'just some text' > ~/files/notes.jpg",
+  "printf '#!/bin/bash\\necho hello\\n' > ~/files/run-me",
+  "echo 'compressed data' | gzip > ~/files/data",
+]
+[[step.check]]
+type = "output_contains"
+text = "ASCII text"
+[[step.check]]
+type = "command_regex"
+pattern = '^file '
+
+[[step]]
+kind = "do"
+prompt = "Identify every file in `files/` with a single command."
+hint = "`*` expands to every name in a directory."
+answer = "file files/*"
+explain = "`data` has no extension, yet `file` recognises gzip by its first bytes (its *magic number*)."
+[[step.check]]
+type = "output_contains"
+text = "gzip compressed data"
+[[step.check]]
+type = "output_contains"
+text = "shell script"
+
+[[step]]
+kind = "do"
+prompt = "Create a symbolic link called `latest` in your home that points to `files/run-me`, then show it in long format."
+hint = "`ln -s TARGET LINKNAME` (target first, like `cp`). Then `ls -l latest`."
+answer = "ln -s files/run-me latest && ls -l latest"
+explain = "The `l` at the start and `-> files/run-me` mark a symlink. The target path is stored as written, so a relative target is resolved from the link's own folder."
+[[step.check]]
+type = "path_exists"
+path = "latest"
+[[step.check]]
+type = "output_contains"
+text = "latest -> files/run-me"
+
+[[step]]
+kind = "quiz"
+prompt = "`latest -> files/run-me` is a symlink. What happens if you delete `files/run-me`?"
+choices = [
+  "latest is deleted too",
+  "The delete is refused while a link points to it",
+  "latest becomes a copy of the file",
+  "latest stays, but now points to nothing (a broken link)",
+]
+correct = 3
+explain = "A symlink only stores a path. Delete the target and the link dangles. (Hard links, made by `ln` without `-s`, behave differently.)"
+
+[[step]]
+kind = "do"
+prompt = "Show how much disk space the `files` folder uses, as one human-readable total."
+hint = "Disk usage: `-s` for a single summary line, `-h` for K/M/G units."
+answer = "du -sh files"
+explain = "`du -sh *` gives one line per item, handy for finding what fills a folder. `df -h` shows free space per filesystem."
+[[step.check]]
+type = "command_regex"
+pattern = '^du '
+[[step.check]]
+type = "output_regex"
+pattern = '[0-9.,]+[KMG]?\s+files'
+
+[[step]]
+kind = "do"
+prompt = "Show your whole home as a tree."
+hint = "`tree` isn't part of Omarchy's default install, but `eza` is: it has a `--tree` option. Give it the directory explicitly (`.` or `~`)."
+answer = "eza --tree ~"
+explain = "In your own terminal, Omarchy's `lt` alias runs `eza --tree --level=2 --long`. `find .` also lists everything recursively, one path per line."
+[[step.check]]
+type = "output_contains"
+text = "run-me"
+[[step.check]]
+type = "command_regex"
+pattern = '(eza|tree|ls -[a-zA-Z]*R|find)'

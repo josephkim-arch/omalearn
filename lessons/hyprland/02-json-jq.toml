@@ -1,0 +1,104 @@
+id = "hyprland-02-json-jq"
+title = "JSON output and jq"
+level = "intermediate"
+summary = "hyprctl -j, jq ., jq -r, select(), length"
+intro = """
+`hyprctl -j` prints JSON instead of text. JSON is easy for programs to read,
+and `jq` slices it from the shell:
+
+```bash
+hyprctl -j clients | jq -r '.[].class'
+```
+
+`.[]` walks every item of a list, `.class` picks a field, `-r` prints raw
+text without quotes. `select(...)` keeps only items that match.
+"""
+
+[[cmd]]
+name = "hyprctl -j"
+usage = "hyprctl -j QUERY"
+desc = "Print any hyprctl query as JSON."
+example = "hyprctl -j activewindow"
+
+[[cmd]]
+name = "jq"
+usage = "jq [-r] FILTER [FILE]"
+desc = "Filter and reshape JSON. -r prints strings without quotes."
+example = "jq -r '.[] | select(.floating) | .class' clients.json"
+
+[[step]]
+kind = "explore"
+prompt = "Ask for the focused window again, this time as JSON."
+command = "hyprctl -j activewindow"
+explain = "Same data as before, with types: `workspace` is a nested object with `id` and `name`, `at` and `size` are `[x, y]` arrays, booleans are `true`/`false`."
+
+[[step]]
+kind = "do"
+prompt = "`clients.json` holds a saved copy of `hyprctl -j clients`. Count how many windows it lists."
+hint = "jq has a built-in that returns the length of a list."
+answer = "jq length clients.json"
+setup = ["""cat > ~/clients.json <<'JSON'
+[
+  {"address": "0x5a1", "class": "Alacritty", "title": "~/projects", "workspace": {"id": 1, "name": "1"}, "floating": false, "pid": 4101},
+  {"address": "0x5a2", "class": "chromium", "title": "Arch Wiki - Chromium", "workspace": {"id": 1, "name": "1"}, "floating": false, "pid": 4188},
+  {"address": "0x5a3", "class": "obsidian", "title": "Daily note - Obsidian", "workspace": {"id": 2, "name": "2"}, "floating": true, "pid": 4230},
+  {"address": "0x5a4", "class": "Spotify", "title": "Spotify Premium", "workspace": {"id": 3, "name": "3"}, "floating": false, "pid": 4377}
+]
+JSON"""]
+explain = "`length` works on lists, objects and strings. Live: `hyprctl -j clients | jq length`."
+[[step.check]]
+type = "command_regex"
+pattern = '\bjq\b'
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*4\s*$'
+
+[[step]]
+kind = "do"
+prompt = "Print the class of every window, one per line, without JSON quotes."
+hint = "`.[]` walks the list, `.class` picks the field, `-r` drops the quotes. Put the filter in single quotes."
+answer = "jq -r '.[].class' clients.json"
+explain = "Without `-r` you would get `\"Alacritty\"` with quotes, which is awkward to feed into other commands."
+[[step.check]]
+type = "command_regex"
+pattern = '\bjq\b'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^Alacritty$'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^Spotify$'
+
+[[step]]
+kind = "do"
+prompt = "Print the titles of only the windows on workspace 1."
+hint = "Pipe inside jq: `.[] | select(.workspace.id == 1) | .title`, with `-r`."
+answer = "jq -r '.[] | select(.workspace.id == 1) | .title' clients.json"
+explain = "`select(COND)` keeps an item only when the condition is true. `.workspace.id` reaches into the nested object."
+[[step.check]]
+type = "command_regex"
+pattern = '\bjq\b'
+[[step.check]]
+type = "output_regex"
+pattern = '\A\s*~/projects\s+Arch Wiki - Chromium\s*\z'
+
+[[step]]
+kind = "do"
+prompt = "Challenge: print the class of every floating window."
+hint = "`floating` is already true or false, so `select(.floating)` is enough."
+answer = "jq -r '.[] | select(.floating) | .class' clients.json"
+explain = "On your desktop the same filter, fed from `hyprctl -j clients`, finds stray floating windows."
+[[step.check]]
+type = "command_regex"
+pattern = '\bjq\b'
+[[step.check]]
+type = "output_regex"
+pattern = '\A\s*obsidian\s*\z'
+
+[[step]]
+kind = "type"
+prompt = "Now do it live: list the class of every open window by piping `hyprctl` JSON into jq."
+hint = "`hyprctl -j clients | jq -r ...`"
+answer = "hyprctl -j clients | jq -r '.[].class'"
+accept = ['''^hyprctl -j clients \| jq -r ('\.\[\]\.class'|"\.\[\]\.class"|'\.\[\] \| \.class'|"\.\[\] \| \.class"|\.\[\]\.class)$''']
+explain = "Add `| sort | uniq -c` to see how many windows each app has open."

@@ -1,0 +1,124 @@
+id = "pacman-04-maintenance"
+title = "Orphans, logs and the cache"
+level = "intermediate"
+summary = "pacman -Qdt, pacman.log, pacman.conf, IgnorePkg, paccache"
+intro = """
+A healthy Arch system needs a little housekeeping: remove dependencies nothing
+uses any more, know where to look when an update went wrong, and stop the
+package cache from eating your disk.
+
+- `/var/log/pacman.log` records every install, upgrade and removal.
+- `/etc/pacman.conf` holds pacman's options and repositories.
+- `/var/cache/pacman/pkg/` keeps every package file you ever downloaded.
+
+```bash
+pacman -Qdt      # orphans: dependencies nothing requires
+```
+"""
+
+[[cmd]]
+name = "pacman -Qdt"
+usage = "pacman -Qdt[q]"
+desc = "List orphans: packages installed as dependencies that nothing requires. -q prints names only."
+example = "sudo pacman -Rns $(pacman -Qdtq)"
+
+[[cmd]]
+name = "paccache"
+usage = "paccache -d|-r [-k N] [-u]"
+desc = "Prune the pacman package cache (pacman-contrib). -d dry run, -r remove, -k versions to keep."
+example = "sudo paccache -rk2"
+
+[[step]]
+kind = "explore"
+prompt = "List orphans: packages that were installed as dependencies but that nothing requires any more. No output means you have none."
+command = "pacman -Qdt"
+explain = "`-d` limits the query to dependencies, `-t` (unrequired) to those nothing depends on. They are usually leftovers from removing a program with plain `-R`."
+
+[[step]]
+kind = "type"
+prompt = "Remove every orphan in one command. Feed pacman's quiet list of orphan names to a removal."
+hint = "`-q` prints bare names. Use `$( )` to put that list on the command line of `sudo pacman -Rns`."
+answer = "sudo pacman -Rns $(pacman -Qdtq)"
+accept = ['^sudo pacman -R(ns|sn) \$\(pacman -Q(dtq|tdq|qdt|dqt)\)$', '^pacman -Qdtq \| sudo pacman -Rns -$']
+explain = "`$(pacman -Qdtq)` expands to the list of orphan names. Run it twice if needed: removing orphans can create new ones. If there are none, pacman complains that no targets were given."
+
+[[step]]
+kind = "do"
+prompt = "Your home has a copy of a pacman log in `pacman.log`. Show only the lines that record a package being installed."
+hint = "Search the file for the word pacman writes for installs."
+answer = "grep installed pacman.log"
+setup = ["""cat > ~/pacman.log <<'LOG'
+[2026-11-28T09:12:01-0800] [PACMAN] Running 'pacman -Syu'
+[2026-11-28T09:12:01-0800] [PACMAN] starting full system upgrade
+[2026-11-28T09:12:40-0800] [ALPM] upgraded linux (6.18.1.arch1-1 -> 6.18.2.arch1-1)
+[2026-11-28T09:12:41-0800] [ALPM] upgraded mesa (1:25.3.1-1 -> 1:25.3.2-1)
+[2026-11-28T09:12:41-0800] [ALPM] upgraded firefox (145.0-1 -> 145.0.1-1)
+[2026-11-29T18:03:10-0800] [PACMAN] Running 'pacman -S btop'
+[2026-11-29T18:03:12-0800] [ALPM] installed btop (1.4.5-1)
+[2026-11-30T08:44:02-0800] [PACMAN] Running 'pacman -S ripgrep'
+[2026-11-30T08:44:03-0800] [ALPM] installed ripgrep (15.1.0-1)
+[2026-12-01T20:15:55-0800] [PACMAN] Running 'pacman -Rns btop'
+[2026-12-01T20:15:56-0800] [ALPM] removed btop (1.4.5-1)
+LOG"""]
+explain = "Each `[ALPM]` line is one package change with its version. When an update breaks something, `grep upgraded /var/log/pacman.log | tail` shows what changed most recently."
+[[step.check]]
+type = "command_regex"
+pattern = '\bgrep\b'
+[[step.check]]
+type = "output_contains"
+text = "installed ripgrep"
+[[step.check]]
+type = "output_contains"
+text = "installed btop"
+
+[[step]]
+kind = "do"
+prompt = "Count how many package upgrades the log records."
+hint = "grep has a flag that prints a count instead of the lines."
+answer = "grep -c upgraded pacman.log"
+explain = "`grep -c` counts matching lines. On your real system, `grep -c upgraded /var/log/pacman.log` shows how much a single `-Syu` can change."
+[[step.check]]
+type = "command_regex"
+pattern = '\bgrep\b|\bwc\b'
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*3\s*$'
+
+[[step]]
+kind = "do"
+prompt = "pacman's configuration is `/etc/pacman.conf`. Find the line that sets how many packages download at once."
+hint = "The option is called `ParallelDownloads`."
+answer = "grep ParallelDownloads /etc/pacman.conf"
+explain = "`/etc/pacman.conf` has an `[options]` section (colors, parallel downloads, ignored packages) followed by one section per repository. It belongs to root: edit it with `sudo`."
+[[step.check]]
+type = "command_regex"
+pattern = 'pacman\.conf'
+[[step.check]]
+type = "output_contains"
+text = "ParallelDownloads"
+
+[[step]]
+kind = "quiz"
+prompt = "You want `pacman -Syu` to skip upgrading one package until a bug is fixed. What do you add, and where?"
+choices = [
+  "`IgnorePkg = name` in the `[options]` section of `/etc/pacman.conf`",
+  "`IgnorePkg = name` at the end of `/etc/pacman.conf`",
+  "`HoldPkg = name` in `~/.config/pacman.conf`",
+  "`--hold name` every time you run pacman",
+]
+correct = 0
+explain = "`IgnorePkg` is an option, so it must sit under `[options]`. Lines at the end of the file land in the last repository section and do nothing. Remove the line once the fix ships: holding back one package for long risks a partial upgrade."
+
+[[step]]
+kind = "explore"
+prompt = "See how much space old package versions take in the cache, without deleting anything (dry run, keep the newest 2 of each)."
+command = "paccache -dk2"
+explain = "pacman never cleans its cache on its own. `paccache` comes from `pacman-contrib`; `-d` only reports. `omarchy update pkg prune` is Omarchy's wrapper for the same job."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: actually prune the cache, keeping the 2 most recent versions of each package."
+hint = "Same tool, *remove* instead of *dry run*."
+answer = "paccache -rk2"
+accept = ['^(sudo )?paccache (-rk ?2|-r -k ?2|-k ?2 -r)$']
+explain = "Deleting from `/var/cache` needs root, so paccache calls `sudo` itself and asks for your password. Keeping one or two old versions lets you downgrade with `sudo pacman -U /var/cache/pacman/pkg/<file>` if an update breaks something."

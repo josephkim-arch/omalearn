@@ -1,0 +1,101 @@
+id = "procs-01-ps"
+title = "Seeing processes"
+level = "intermediate"
+summary = "ps aux, ps -ef, ps -o, pgrep"
+intro = """
+A **process** is a running program. Each has a process ID (PID), a parent (PPID), an owner, and a command line. `ps` takes a snapshot of them; `pgrep` finds PIDs by name.
+
+```bash
+ps aux                    # every process, BSD-style columns
+ps -ef                    # every process, UNIX-style columns
+ps -eo pid,ppid,comm      # only the columns you ask for
+pgrep -a firefox          # PIDs and command lines matching a name
+```
+
+The sandbox only sees its own few processes. The `explore` steps look at your real desktop.
+"""
+
+[[cmd]]
+name = "ps aux"
+usage = "ps aux · ps -ef"
+desc = "List all processes. aux shows USER, PID, %CPU, %MEM, STAT, COMMAND; -ef shows UID, PID, PPID, CMD."
+example = "ps aux"
+
+[[cmd]]
+name = "ps -o"
+usage = "ps -eo COL,COL... [--sort=-COL] · ps -C NAME -o ..."
+desc = "Choose columns (pid, ppid, user, %cpu, %mem, etime, comm, args); -C selects by command name."
+example = "ps -eo pid,%mem,comm --sort=-%mem"
+
+[[cmd]]
+name = "pgrep"
+usage = "pgrep [-l] [-a] [-x] [-u USER] PATTERN"
+desc = "Print PIDs of processes whose name matches; -l adds the name, -a the full command line, -x exact name."
+example = "pgrep -a Hyprland"
+
+[[step]]
+kind = "do"
+prompt = "List every process in the sandbox, with owner, CPU and memory columns."
+hint = "`ps` with the BSD-style options `aux` (no dash)."
+answer = "ps aux"
+explain = "You see the sandbox launcher, the shell running your command, and `ps` itself. STAT `R` means running, `S` sleeping."
+[[step.check]]
+type = "output_contains"
+text = "%CPU"
+[[step.check]]
+type = "command_regex"
+pattern = '^ps '
+
+[[step]]
+kind = "quiz"
+prompt = "What's the difference between plain `ps` and `ps aux`?"
+choices = [
+  "Plain ps shows only processes started from the current terminal; aux shows every process",
+  "aux shows only root's processes",
+  "Plain ps is faster but less accurate",
+  "There is none; aux is just older syntax",
+]
+correct = 0
+explain = "`a` = all users, `x` = also processes without a terminal (your desktop apps, services), `u` = user-oriented columns."
+
+[[step]]
+kind = "explore"
+prompt = "Look at the real Hyprland compositor process: its PID, parent, owner and how long it has been running."
+command = "ps -C Hyprland -o pid,ppid,user,etime,comm"
+explain = "`etime` is elapsed time since start, `[[DD-]hh:]mm:ss`. Hyprland's parent is the session launcher that started your desktop."
+
+[[step]]
+kind = "explore"
+prompt = "Find the PIDs and full command lines of every process whose name contains `hypr`, in any case."
+command = "pgrep -ai hypr"
+explain = "`pgrep` matches part of the name and is case-sensitive by default; `-i` is what catches `Hyprland` alongside `hypridle`. Use `-x` for an exact name."
+
+[[step]]
+kind = "do"
+prompt = "`~/worker` is a copy of `sleep`. On one line, start `./worker 2` in the background with `&` and then print its PID and name with `pgrep`."
+hint = "Put `&` after the first command and the second can follow directly. `pgrep -l` prints the name next to the PID."
+answer = "./worker 2 & pgrep -l worker"
+explain = "`&` starts a command without waiting for it. The line may not finish until the worker exits, because it still holds the output."
+setup = ["cp /usr/bin/sleep ~/worker"]
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\d+ .*worker'
+[[step.check]]
+type = "command_regex"
+pattern = 'pgrep'
+
+[[step]]
+kind = "do"
+prompt = "List every process with just three columns: PID, parent PID and command name."
+hint = "`ps -e` for every process, `-o` followed by a comma-separated column list."
+answer = "ps -eo pid,ppid,comm"
+explain = "Following the PPID column shows the family tree. `ps -ef --forest` and `pstree` draw it for you."
+[[step.check]]
+type = "output_contains"
+text = "PPID"
+[[step.check]]
+type = "output_contains"
+text = "COMMAND"
+[[step.check]]
+type = "command_regex"
+pattern = '-[a-zA-Z]*o'

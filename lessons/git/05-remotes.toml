@@ -1,0 +1,169 @@
+id = "git-05-remotes"
+title = "Remotes: clone, push, pull"
+level = "intermediate"
+summary = "git init --bare, remote add, push -u, clone, fetch, pull"
+intro = """
+A *remote* is another copy of the repository, usually on a server like GitHub, under a short name. `git clone` copies a repository and names its source `origin`. After that, `git push` sends your commits there and `git pull` brings other people's commits in.
+
+A remote doesn't have to be on the network: any path to a repository works. The practice shell is offline, so here the "server" is a *bare* repository in your home, one with only git's data and no working files.
+
+```bash
+git clone https://github.com/omacom/omarchy.git
+git push -u origin main    # first push: also remember origin/main as upstream
+git pull                   # later: fetch + integrate the upstream branch
+```
+"""
+
+[[cmd]]
+name = "git clone"
+usage = "git clone URL_OR_PATH [DIR]"
+desc = "Copy a repository with all its history into DIR (default: the repo's name) and set it up as remote origin."
+example = "git clone https://github.com/omacom/omarchy.git"
+
+[[cmd]]
+name = "git remote"
+usage = "git remote [-v] · git remote add NAME URL"
+desc = "List remotes (-v shows their URLs) or add one under a short name."
+example = "git remote add origin git@github.com:me/dotfiles.git"
+
+[[cmd]]
+name = "git push"
+usage = "git push [-u] [REMOTE BRANCH]"
+desc = "Upload local commits to the remote; -u also sets it as the branch's upstream so plain `git push`/`git pull` work later."
+example = "git push -u origin main"
+
+[[cmd]]
+name = "git fetch"
+usage = "git fetch [REMOTE]"
+desc = "Download new commits and branches from the remote into origin/* without touching your own branches or files."
+example = "git fetch && git log --oneline main..origin/main"
+
+[[cmd]]
+name = "git pull"
+usage = "git pull [--rebase | --ff-only]"
+desc = "Fetch, then integrate the upstream branch. Omarchy sets pull.rebase=true, so it rebases your commits on top; stock git only fast-forwards and stops if you've diverged."
+example = "git pull --rebase"
+
+[[step]]
+kind = "do"
+prompt = "Make a bare repository at `server/proj.git` in your home. It will act as the shared server."
+hint = "`git init` has a flag for a repository without a working tree."
+answer = "git init --bare server/proj.git"
+explain = "A bare repo holds what normally sits inside `.git` (`HEAD`, `objects`, `refs`) and nothing else, so nobody edits files there directly. By convention its name ends in `.git`."
+setup = [
+  "git config --global user.name Learner && git config --global user.email learner@example.com && git config --global init.defaultBranch main",
+  "mkdir -p ~/proj && cd ~/proj && git init -q && printf '# proj\\n' > README.md && git add README.md && git commit -qm 'Start project'",
+]
+[[step.check]]
+type = "path_exists"
+path = "server/proj.git/HEAD"
+[[step.check]]
+type = "path_exists"
+path = "server/proj.git/objects"
+dir = true
+[[step.check]]
+type = "path_absent"
+path = "server/proj.git/.git"
+
+[[step]]
+kind = "do"
+prompt = "Go into the `proj` repository and register the bare repo as its remote named `origin`."
+hint = "`git remote add NAME URL`. Use `~/server/proj.git` as the URL. Got it wrong? `git remote set-url origin NEW-URL` fixes it."
+answer = "cd ~/proj && git remote add origin ~/server/proj.git"
+explain = "`git remote -v` lists it twice, once for fetch and once for push. With GitHub the URL would look like `git@github.com:you/proj.git`."
+[[step.check]]
+type = "file_regex"
+path = "proj/.git/config"
+pattern = '\[remote "origin"\]\n\s*url = (/home/learner|\.\.)/server/proj\.git'
+[[step.check]]
+type = "cwd"
+path = "proj"
+
+[[step]]
+kind = "do"
+prompt = "Upload `main` to `origin`, and make it the branch's upstream so later pushes and pulls need no arguments."
+hint = "`git push` with the *set upstream* flag, the remote, then the branch."
+answer = "git push -u origin main"
+explain = "`[new branch] main -> main` means the server didn't have it yet. `git status` now also says whether you're ahead of or behind `origin/main`."
+[[step.check]]
+type = "command_regex"
+pattern = 'git push'
+[[step.check]]
+type = "path_exists"
+path = "server/proj.git/refs/heads/main"
+[[step.check]]
+type = "file_regex"
+path = "proj/.git/config"
+pattern = '\[branch "main"\]\n\s*remote = origin'
+
+[[step]]
+kind = "do"
+prompt = "Pretend you're on a second computer: clone the server repository into a folder `laptop` in your home."
+hint = "`git clone SOURCE DEST`; both can be paths like `~/...`."
+answer = "git clone ~/server/proj.git ~/laptop"
+explain = "The clone already knows `origin` and tracks `origin/main`, so `git pull` and `git push` work there without setup."
+[[step.check]]
+type = "path_exists"
+path = "laptop/.git"
+dir = true
+[[step.check]]
+type = "path_exists"
+path = "laptop/README.md"
+
+[[step]]
+kind = "quiz"
+prompt = "What is the difference between `git fetch` and `git pull`?"
+choices = [
+  "fetch only downloads new commits into origin/*; pull fetches and then updates your current branch",
+  "fetch downloads one branch, pull downloads all branches",
+  "pull uploads your commits, fetch downloads them",
+  "They are aliases",
+]
+correct = 0
+explain = "`git fetch` is always safe: your branches and files stay put, and you can inspect `origin/main` first. `git pull` = fetch + integrate. With no pull settings, as in this practice shell, git fast-forwards when it can; if you and the remote both have new commits it stops and asks you to choose `--rebase` or `--no-rebase` (merge). Omarchy's git config sets `pull.rebase` to `true`, so in your own terminal `git pull` rebases your commits on top of theirs."
+
+[[step]]
+kind = "do"
+prompt = "A teammate pushed a commit from `laptop`. Bring it into `proj` and check that `README.md` now has their line."
+hint = "From inside `proj`, `git pull`, then `cat README.md`."
+answer = "git pull && cat README.md"
+explain = "The pull was a fast-forward: `main` had no commits of its own since the last push."
+setup = ["cd ~/laptop && printf 'Run make to build.\\n' >> README.md && git commit -qam 'Add build note' && git push -q"]
+[[step.check]]
+type = "command_regex"
+pattern = 'git (pull|fetch|merge)'
+[[step.check]]
+type = "file_contains"
+path = "proj/README.md"
+text = "Run make to build."
+
+[[step]]
+kind = "type"
+prompt = "Omarchy's source lives at `https://github.com/omacom/omarchy.git`. Type the command that clones it into a folder called `omarchy-src`."
+hint = "`git clone URL DIR`"
+answer = "git clone https://github.com/omacom/omarchy.git omarchy-src"
+accept = ['^git clone https://github\.com/omacom/omarchy(\.git)? omarchy-src/?$']
+explain = "Without the folder name it would be cloned into `omarchy`. `--depth 1` fetches only the latest commit, which is much faster for big histories."
+
+[[step]]
+kind = "do"
+prompt = "Challenge: in `proj`, create a branch `docs`, commit a new file `DOCS.md` on it, and publish the branch to `origin` with upstream tracking."
+hint = "Create and switch with one `git switch` command, commit the new file as usual, then push the way you pushed `main`, naming the new branch."
+answer = "git switch -c docs && echo \"# Docs\" > DOCS.md && git add DOCS.md && git commit -m \"Add docs\" && git push -u origin docs"
+explain = "On GitHub, pushing a new branch is the first step of a pull request. Delete it on the server later with `git push origin --delete docs`."
+# The server's post-receive hook records whether the pushed docs branch contains DOCS.md.
+setup = ['''cat > ~/server/proj.git/hooks/post-receive <<'HOOK'
+#!/bin/sh
+while read -r old new ref; do
+  [ "$ref" = refs/heads/docs ] || continue
+  if git cat-file -e "$new:DOCS.md" 2>/dev/null; then touch omalearn-docs-ok; else rm -f omalearn-docs-ok; fi
+done
+HOOK
+chmod +x ~/server/proj.git/hooks/post-receive''']
+[[step.check]]
+type = "path_exists"
+path = "server/proj.git/omalearn-docs-ok"
+[[step.check]]
+type = "file_regex"
+path = "proj/.git/config"
+pattern = '\[branch "docs"\]\n\s*remote = origin'

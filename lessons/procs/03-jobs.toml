@@ -1,0 +1,123 @@
+id = "procs-03-jobs"
+title = "Background jobs"
+level = "intermediate"
+summary = "&, jobs, fg, bg, Ctrl+Z, Ctrl+C, wait, nohup"
+intro = """
+Your shell can juggle several commands at once. Each one you start from it is a **job** with a small number (`%1`, `%2`), separate from its PID.
+
+```bash
+long-task &      # start in the background
+jobs             # list jobs: [1]+ Running long-task &
+fg %1            # bring job 1 to the foreground
+# Ctrl+Z         # suspend the foreground job
+bg               # let the suspended job continue in the background
+```
+
+Job control is interactive, so most of this lesson is practice for your real terminal. The sandbox starts a fresh shell for every line, so jobs only live within one line.
+"""
+
+[[cmd]]
+name = "&"
+usage = "COMMAND &"
+desc = "Run COMMAND in the background; the prompt returns immediately. $! holds its PID."
+example = "rsync -a src/ dst/ &"
+
+[[cmd]]
+name = "jobs"
+usage = "jobs [-l]"
+desc = "List this shell's jobs; -l adds PIDs."
+example = "jobs -l"
+
+[[cmd]]
+name = "fg / bg"
+usage = "fg [%N] · bg [%N]"
+desc = "Resume job N in the foreground, or let a suspended job run in the background."
+example = "fg %2"
+
+[[cmd]]
+name = "wait"
+usage = "wait [PID|%N]"
+desc = "Wait for background jobs to finish; with one argument, returns that job's exit status."
+example = "make -j4 & wait"
+
+[[cmd]]
+name = "nohup"
+usage = "nohup COMMAND &"
+desc = "Run COMMAND immune to hangups, so it survives closing the terminal; output goes to nohup.out."
+example = "nohup ./server &"
+
+[[step]]
+kind = "read"
+prompt = """
+Keys for the foreground job:
+
+- `Ctrl+C`: send INT, which usually ends it.
+- `Ctrl+Z`: suspend it (status *Stopped*). It stays in memory, paused, until you `fg` or `bg` it.
+- `Ctrl+D`: not a signal; it means *end of input*. At an empty prompt it exits the shell.
+
+`%1`, `%2` refer to job numbers, `%+` (or `%%`) to the current job, `%-` to the previous one. `kill %1` signals a job without looking up its PID.
+"""
+
+[[step]]
+kind = "do"
+prompt = "On one line, start `sleep 1` in the background and then list your jobs."
+hint = "`&` ends a command just like `;` does, so the next command can follow it directly."
+answer = "sleep 1 & jobs"
+explain = "`[1]` is the job number, `+` marks the current job. `jobs -l` shows the PID too."
+[[step.check]]
+type = "output_contains"
+text = "Running"
+[[step.check]]
+type = "command_regex"
+pattern = '&.*jobs'
+
+[[step]]
+kind = "quiz"
+prompt = "A long `cp` is running in the foreground. You want your prompt back without stopping the copy. What do you do?"
+choices = [
+  "Ctrl+C, then bg",
+  "Ctrl+D",
+  "Ctrl+Z, then bg",
+  "Type fg",
+]
+correct = 2
+explain = "Ctrl+Z pauses it and gives you the prompt; `bg` resumes it in the background. Ctrl+C would end the copy."
+
+[[step]]
+kind = "type"
+prompt = "Bring job number 2 back to the foreground."
+answer = "fg %2"
+accept = ['^fg %?2$']
+explain = "`fg` alone picks the current job (the one marked `+`)."
+
+[[step]]
+kind = "type"
+prompt = "Send the default signal to job 1, using its job number instead of a PID."
+answer = "kill %1"
+accept = ['^kill (-TERM |-15 |-s TERM )?%1$']
+explain = "Job numbers only exist inside the shell that started them, so `kill %1` works there and nowhere else."
+
+[[step]]
+kind = "quiz"
+prompt = "You start `./server &` in a terminal and then close that terminal window. What usually happens to the server?"
+choices = [
+  "It keeps running; background jobs are independent",
+  "It's paused until you open a new terminal",
+  "It moves to systemd",
+  "It gets SIGHUP and exits, unless started with nohup or removed with disown",
+]
+correct = 3
+explain = "Closing the terminal sends HUP to the shell, which passes it to its jobs. `nohup CMD &` or `disown %1` prevents that; for anything long-lived, a systemd user service is better."
+
+[[step]]
+kind = "do"
+prompt = "On one line, start two `sleep 1` jobs in the background, wait for both to finish, then print `all done`."
+hint = "Two `&`s, then the builtin that waits for background jobs, then `echo`."
+answer = "sleep 1 & sleep 1 & wait; echo all done"
+explain = "Both sleeps run in parallel, so this takes one second, not two. Scripts use this to run independent tasks at the same time."
+[[step.check]]
+type = "output_contains"
+text = "all done"
+[[step.check]]
+type = "command_regex"
+pattern = '&.*&.*\bwait\b'

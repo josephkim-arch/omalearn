@@ -1,0 +1,9 @@
+w 1.2
+k a
+w 1.0
+k 2
+w 0.5
+k Enter
+w 0.6
+python3 -I $W/tools/bot.py $sess blitz 16 0
+w 1.5

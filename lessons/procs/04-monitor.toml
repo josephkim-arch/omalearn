@@ -1,0 +1,115 @@
+id = "procs-04-monitor"
+title = "Watching your system"
+level = "intermediate"
+summary = "top, btop, uptime and load, free, ps --sort"
+intro = """
+`ps` is a snapshot; monitors refresh live. Omarchy ships `btop`, and every Linux has `top`. For quick one-off answers, `uptime`, `free` and a sorted `ps` are faster.
+
+```bash
+btop                              # full-screen, mouse-friendly monitor
+top -b -n 1 | head -n 15          # one snapshot of top, for scripts
+free -h                           # memory
+ps aux --sort=-%mem | head -n 6   # top memory users
+```
+"""
+
+[[cmd]]
+name = "top"
+usage = "top [-b -n N] [-u USER]"
+desc = "Live process monitor. Keys: P sort by CPU, M by memory, k kill, q quit. -b -n 1 prints one snapshot."
+example = "top -u $USER"
+
+[[cmd]]
+name = "btop"
+usage = "btop"
+desc = "Full-screen monitor with graphs. f filter, arrows select, k kill, q quit."
+example = "btop"
+
+[[cmd]]
+name = "uptime"
+usage = "uptime"
+desc = "Time since boot, logged-in users, and the 1, 5 and 15 minute load averages."
+example = "uptime"
+
+[[cmd]]
+name = "free"
+usage = "free [-h]"
+desc = "Memory and swap usage; read the available column, not free."
+example = "free -h"
+
+[[step]]
+kind = "read"
+prompt = """
+Inside `top`:
+
+- `P` / `M`: sort by CPU / memory
+- `k`: kill (asks for a PID and a signal)
+- `1`: one line per CPU core
+- `q`: quit
+
+Inside `btop`: arrow keys select a process, `f` filters by name, `k` kills, `Esc` opens the menu, `q` quits. Neither runs in this sandbox: try them in your own terminal.
+
+`htop` isn't installed on Omarchy by default; `btop` covers the same ground.
+"""
+
+[[step]]
+kind = "explore"
+prompt = "See how long this machine has been up and how busy it is."
+command = "uptime"
+explain = "The three load numbers are 1, 5 and 15 minute averages of processes running or waiting to run. Compare them with your core count, which `nproc` prints."
+
+[[step]]
+kind = "quiz"
+prompt = "On a machine with 8 CPU cores, the 1-minute load average is 2.0. What does that mean?"
+choices = [
+  "The CPU is 200% busy",
+  "On average about 2 processes were running or waiting; there's plenty of headroom",
+  "2 processes are stuck",
+  "The system will slow down soon",
+]
+correct = 1
+explain = "Load around the core count means the CPUs are fully used; well above it means things are queueing. On Linux, processes waiting on disk count too."
+
+[[step]]
+kind = "explore"
+prompt = "Check your real memory usage."
+command = "free -h"
+explain = "Linux uses spare RAM as disk cache (`buff/cache`) and gives it back on demand. `available` is how much programs can still get."
+
+[[step]]
+kind = "quiz"
+prompt = "`free -h` shows `free 300Mi` but `available 9Gi`. Are you running out of memory?"
+choices = [
+  "Yes: only 300 MiB left",
+  "Yes, and swap will be used soon",
+  "It depends on the swap size",
+  "No: most of it is cache the kernel will drop when programs need it",
+]
+correct = 3
+explain = "Unused RAM is wasted RAM, so the kernel fills it with cache. Watch `available`."
+
+[[step]]
+kind = "do"
+prompt = "Take a single snapshot of `top` that prints and exits instead of opening the interactive screen."
+hint = "`top` has a *batch* mode (`-b`) and an iteration count (`-n`)."
+answer = "top -b -n 1"
+explain = "Batch mode is how you capture top in scripts or logs: `top -b -n 1 > snapshot.txt`."
+[[step.check]]
+type = "output_contains"
+text = "load average"
+[[step.check]]
+type = "command_regex"
+pattern = '^top .*-[a-zA-Z]*b'
+
+[[step]]
+kind = "do"
+prompt = "List processes sorted by memory use, biggest first, showing only the header and the top 3."
+hint = "`ps` takes `--sort=-%mem` (the `-` means descending). Then keep the first 4 lines: header plus three."
+answer = "ps aux --sort=-%mem | head -n 4"
+explain = "Swap `%mem` for `%cpu` to find CPU hogs. In your real terminal this answers *what is eating my RAM* faster than opening a monitor."
+[[step.check]]
+type = "output_contains"
+text = "%MEM"
+[[step.check]]
+type = "command_regex"
+pattern = '--sort[= ]-?(%mem|rss)'

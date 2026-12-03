@@ -1,0 +1,125 @@
+id = "system-01-disk-space"
+title = "Where did my disk space go?"
+level = "beginner"
+summary = "df -h, du -sh, du -d1 | sort -h"
+intro = """
+Two commands answer the two disk questions:
+
+- `df` (*disk free*): how full is each filesystem?
+- `du` (*disk usage*): how much space does this folder take?
+
+```bash
+df -h                            # every mounted filesystem, human sizes
+du -sh ~/Downloads               # one total for a folder
+du -h -d1 ~ | sort -h            # each folder in ~, biggest last
+```
+
+`-h` turns raw block counts into sizes like `512K`, `3.0M`, `187G`.
+"""
+
+[[cmd]]
+name = "df"
+usage = "df [-h] [-T] [PATH]"
+desc = "Show size, used and available space per mounted filesystem; with PATH, only the one holding PATH. -T adds the filesystem type."
+example = "df -h ~"
+
+[[cmd]]
+name = "du -sh"
+usage = "du -sh PATH..."
+desc = "Print one human-readable total (-s summarize) for each PATH."
+example = "du -sh ~/Downloads ~/Videos"
+
+[[cmd]]
+name = "du -d1 | sort -h"
+usage = "du -h -d1 DIR | sort -h"
+desc = "Size of each folder directly inside DIR (-d1 = --max-depth=1), sorted smallest to largest."
+example = "du -h -d1 ~/.cache | sort -h"
+
+[[step]]
+kind = "explore"
+prompt = "See every mounted filesystem on your computer and how full it is."
+command = "df -h"
+explain = "Rows like `tmpfs`, `run`, `dev` and `efivarfs` live in RAM or firmware, not on your disk. The row that matters is the one mounted on `/`. If `/home` or `/var/log` repeat the same device with identical numbers, they are parts of one filesystem: the next lesson shows why."
+
+[[step]]
+kind = "quiz"
+prompt = "A `df -h` row reads `475G  287G  187G  61%  /`. How much more can you store on `/`?"
+choices = ["475G", "287G", "187G", "39% of 287G"]
+correct = 2
+explain = "The columns are Size, Used, Avail, Use%, Mounted on. *Avail* is what you can still write. Size minus Used can differ from Avail, because some filesystems hold space back."
+
+[[step]]
+kind = "explore"
+prompt = "Show the root filesystem only, with its filesystem type."
+command = "df -hT /"
+explain = "`-T` adds the Type column. Omarchy installs on btrfs, usually on an encrypted device called `/dev/mapper/root`."
+
+[[step]]
+kind = "do"
+prompt = "This practice shell is a sandbox with its own small set of filesystems. Show how much space is free on the one holding your home directory."
+hint = "`df` takes a path and reports only the filesystem it lives on. `~` is your home."
+answer = "df -h ~"
+explain = "`df -h .` answers the same question for the current directory. Handy before copying something large."
+[[step.check]]
+type = "output_contains"
+text = "/home/learner"
+[[step.check]]
+type = "output_contains"
+text = "Avail"
+[[step.check]]
+type = "command_regex"
+pattern = '^df '
+
+[[step]]
+kind = "do"
+prompt = "How much space does the `media` folder take in total? Print one human-readable number."
+hint = "`du` with `-s` (*summarize*) and `-h`."
+answer = "du -sh media"
+explain = "Without `-s`, du prints a line for every subfolder, all the way down."
+setup = [
+  "mkdir -p ~/media/videos ~/media/music ~/media/photos",
+  "head -c 6M /dev/urandom > ~/media/videos/trip.mkv",
+  "head -c 2M /dev/urandom > ~/media/music/album.flac",
+  "head -c 1M /dev/urandom > ~/media/music/single.mp3",
+  "head -c 512K /dev/urandom > ~/media/photos/beach.jpg",
+  "echo 'remember the charger' > ~/media/notes.txt",
+]
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*[0-9.]+M\s+(\S*/)?media/?\n?$'
+
+[[step]]
+kind = "do"
+prompt = "Show the size of each folder directly inside `media`, sorted so the biggest comes last."
+hint = "`du -d1` (`--max-depth=1`) stops one level down. Pipe its human-readable output into `sort` with the flag that understands sizes like `512K` and `6.0M`."
+answer = "du -h --max-depth=1 media | sort -h"
+explain = "Biggest last means the answer is right above your prompt, even when the list is long. The final line is `media` itself, the total."
+[[step.check]]
+type = "output_regex"
+pattern = '(?s)photos.*music.*videos.*media/?\n?$'
+[[step.check]]
+type = "command_regex"
+pattern = 'sort (-[a-zA-Z]*h|--human-numeric-sort)'
+
+[[step]]
+kind = "quiz"
+prompt = "`du -h -d1 media | sort -n` prints `3.0M music`, `6.0M videos`, `9.6M media`, `512K photos`. Why is `512K` last?"
+choices = [
+  "photos is the biggest folder",
+  "`-n` compares only the numbers (512 > 9.6) and ignores the K/M suffix",
+  "sort -n sorts in reverse",
+  "du lists folders in creation order",
+]
+correct = 1
+explain = "`sort -h` (*human-numeric*) knows that K < M < G. Always pair `du -h` with `sort -h`."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: your real disk is filling up. Show the size of each folder directly inside your home directory, biggest last."
+hint = "The same pipeline as before, pointed at `~`."
+answer = "du -h --max-depth=1 ~ | sort -h"
+accept = [
+  '^du (-h -d ?1|-hd ?1|-d ?1 -h|-h --max-depth[ =]1|--max-depth[ =]1 -h) (~/?|\$HOME/?|"\$HOME/?"|"\$HOME"/|/home/[^ ]+)( 2> ?/dev/null)? ?\| ?sort (-h|--human-numeric-sort)$',
+  '^du (~/?|\$HOME/?|"\$HOME/?"|"\$HOME"/|/home/[^ ]+) (-h -d ?1|-hd ?1|-d ?1 -h|-h --max-depth[ =]1|--max-depth[ =]1 -h)( 2> ?/dev/null)? ?\| ?sort (-h|--human-numeric-sort)$',
+]
+explain = "Run it and then dig into the biggest folder with the same command. `du -sh ~/* | sort -h` looks similar but skips hidden folders like `~/.cache`, which is often among the biggest."

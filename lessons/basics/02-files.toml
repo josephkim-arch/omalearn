@@ -1,0 +1,156 @@
+id = "basics-02-files"
+title = "Making, copying, moving, deleting"
+level = "beginner"
+summary = "touch, mkdir -p, cp -r, mv, rm, rmdir"
+intro = """
+Five commands cover most file housekeeping. `touch` creates an empty file, `mkdir` a directory, `cp` copies, `mv` moves or renames, `rm` deletes.
+
+Directories need extra flags: `mkdir -p` builds a whole path, `cp -r` and `rm -r` work recursively. `rm` has no trash: deleted is gone.
+
+```bash
+mkdir -p work/2026
+cp notes.txt work/2026/
+mv work/2026/notes.txt work/2026/minutes.txt
+rm -r work
+```
+"""
+
+[[cmd]]
+name = "touch"
+usage = "touch FILE..."
+desc = "Create empty files, or update the modification time of existing ones."
+example = "touch ideas.txt"
+
+[[cmd]]
+name = "mkdir"
+usage = "mkdir [-p] DIR..."
+desc = "Create directories; -p creates missing parents and doesn't fail if the directory exists."
+example = "mkdir -p work/2026/reports"
+
+[[cmd]]
+name = "cp"
+usage = "cp [-r] [-i] SOURCE... DEST"
+desc = "Copy files; -r copies directories recursively, -i asks before overwriting."
+example = "cp -r work work-backup"
+
+[[cmd]]
+name = "mv"
+usage = "mv [-i] SOURCE... DEST"
+desc = "Move or rename files and directories; -i asks before overwriting."
+example = "mv draft.txt final.txt"
+
+[[cmd]]
+name = "rm"
+usage = "rm [-r] [-i] [-f] PATH..."
+desc = "Delete files; -r deletes directories and their contents, -i asks first, -f never asks."
+example = "rm -r old-project"
+
+[[cmd]]
+name = "rmdir"
+usage = "rmdir DIR..."
+desc = "Delete empty directories only; refuses if anything is inside."
+example = "rmdir empty-folder"
+
+[[step]]
+kind = "do"
+prompt = "Create an empty file called `ideas.txt` in your home."
+hint = "The command's name is about *touching* a file."
+answer = "touch ideas.txt"
+explain = "`touch` on an existing file doesn't empty it; it only updates its timestamp."
+setup = [
+  "mkdir -p ~/inbox",
+  "printf 'buy milk\\n' > ~/inbox/todo.txt",
+  "printf 'first draft\\n' > ~/inbox/old-draft.txt",
+]
+[[step.check]]
+type = "path_exists"
+path = "ideas.txt"
+dir = false
+
+[[step]]
+kind = "do"
+prompt = "Create the nested folders `work/2026/reports` with a single command."
+hint = "Plain `mkdir` fails when `work` doesn't exist yet. One flag fixes that."
+answer = "mkdir -p work/2026/reports"
+explain = "`-p` (*parents*) creates every missing directory on the path and is silent if they already exist."
+[[step.check]]
+type = "path_exists"
+path = "work/2026/reports"
+dir = true
+
+[[step]]
+kind = "do"
+prompt = "Copy `inbox/todo.txt` into the `work` folder, keeping its name."
+hint = "`cp SOURCE DEST`. When DEST is a directory, the file keeps its name."
+answer = "cp inbox/todo.txt work/"
+explain = "The trailing `/` makes it explicit that `work` is a directory. Without it, `cp` would create a file called `work` if the directory were missing."
+[[step.check]]
+type = "file_contains"
+path = "work/todo.txt"
+text = "buy milk"
+
+[[step]]
+kind = "do"
+prompt = "Rename `inbox/old-draft.txt` to `inbox/draft.txt`."
+hint = "Linux has no separate rename command: moving a file to a new name renames it."
+answer = "mv inbox/old-draft.txt inbox/draft.txt"
+explain = "`mv` renames in place when source and destination are in the same directory. Add `-i` to be asked before overwriting an existing file."
+[[step.check]]
+type = "path_exists"
+path = "inbox/draft.txt"
+[[step.check]]
+type = "path_absent"
+path = "inbox/old-draft.txt"
+
+[[step]]
+kind = "do"
+prompt = "Make a full copy of the `work` folder, with everything inside, called `work-backup`."
+hint = "`cp` skips directories unless you ask it to copy *recursively*."
+answer = "cp -r work work-backup"
+explain = "`-r` copies the whole tree. `cp -a` does the same but also keeps timestamps and permissions."
+[[step.check]]
+type = "path_exists"
+path = "work-backup/2026/reports"
+dir = true
+[[step.check]]
+type = "path_exists"
+path = "work-backup/todo.txt"
+
+[[step]]
+kind = "quiz"
+prompt = "`rmdir work/2026` fails with *Directory not empty*. Why?"
+choices = [
+  "rmdir needs sudo",
+  "rmdir only deletes files",
+  "work/2026 still contains the reports folder",
+  "The path must be absolute",
+]
+correct = 2
+explain = "`rmdir` only removes empty directories, which makes it a safe cleanup tool. Use `rm -r` to delete a directory and its contents."
+
+[[step]]
+kind = "do"
+prompt = "Remove the empty folder `work/2026/reports` with the command that refuses to delete non-empty folders."
+hint = "Remove + directory."
+answer = "rmdir work/2026/reports"
+explain = "`rmdir -p work/2026` would also remove `2026` and then `work` if each became empty."
+[[step.check]]
+type = "path_absent"
+path = "work/2026/reports"
+[[step.check]]
+type = "command_regex"
+pattern = '^rmdir '
+
+[[step]]
+kind = "do"
+prompt = "Delete `work-backup` and everything in it."
+hint = "`rm` plus the recursive flag. Double-check the name before pressing Enter."
+answer = "rm -r work-backup"
+explain = "There is no undo. `rm -ri` asks about every file; `rm -rf` never asks, so be careful with it."
+[[step.check]]
+type = "path_absent"
+path = "work-backup"
+[[step.check]]
+type = "path_exists"
+path = "work"
+dir = true

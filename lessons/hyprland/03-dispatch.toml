@@ -1,0 +1,97 @@
+id = "hyprland-03-dispatch"
+title = "Driving Hyprland with dispatch and eval"
+level = "intermediate"
+summary = "hyprctl dispatch hl.dsp.*, eval hl.config, getoption"
+intro = """
+Every keybinding runs a **dispatcher**: focus a workspace, launch a program,
+close a window. `hyprctl dispatch` runs one from the shell, so scripts can do
+anything your keys can.
+
+Omarchy configures Hyprland in Lua, so dispatchers are Lua expressions from
+the `hl.dsp` table. Wrap the expression in single quotes so the shell leaves
+the parentheses and double quotes alone:
+
+```bash
+hyprctl dispatch 'hl.dsp.focus({ workspace = "2" })'
+```
+"""
+
+[[cmd]]
+name = "hyprctl dispatch"
+usage = "hyprctl dispatch 'hl.dsp.NAME(ARGS)'"
+desc = "Run a dispatcher (what a keybinding does) from the shell."
+example = "hyprctl dispatch 'hl.dsp.exec_cmd(\"xdg-terminal-exec\")'"
+
+[[cmd]]
+name = "hyprctl eval"
+usage = "hyprctl eval 'LUA'"
+desc = "Run Lua in the live Hyprland; hl.config({...}) changes options until the next reload."
+example = "hyprctl eval 'hl.config({ general = { gaps_out = 0 } })'"
+
+[[cmd]]
+name = "hyprctl getoption"
+usage = "hyprctl getoption SECTION:OPTION"
+desc = "Print the current value of a config option."
+example = "hyprctl getoption general:gaps_out"
+
+[[step]]
+kind = "type"
+prompt = "From the shell, switch to workspace 3."
+hint = "The dispatcher is `hl.dsp.focus`, with a table: `{ workspace = \"3\" }`."
+answer = "hyprctl dispatch 'hl.dsp.focus({ workspace = \"3\" })'"
+accept = ['''^hyprctl dispatch ['"]hl\.dsp\.focus\(\{ ?workspace ?= ?['"]3['"] ?\}\)['"]$''']
+explain = "`hl.dsp.focus` takes a table saying what to focus: a `workspace`, a `window`, or a `direction`. Omarchy's Super + number keys do the same per monitor."
+
+[[step]]
+kind = "type"
+prompt = "Open a new terminal window through Hyprland. `xdg-terminal-exec` is the command that starts your default terminal."
+hint = "The dispatcher that runs a command is `hl.dsp.exec_cmd`, taking the command as a string."
+answer = "hyprctl dispatch 'hl.dsp.exec_cmd(\"xdg-terminal-exec\")'"
+accept = ['''^hyprctl dispatch ['"]hl\.dsp\.exec_cmd\( ?['"]xdg-terminal-exec['"] ?\)['"]$''']
+explain = "Started this way, the program belongs to Hyprland, not to your shell, so it survives closing the terminal you typed in. `exec_cmd` also takes window rules: `hl.dsp.exec_cmd(\"pavucontrol\", { float = true })`."
+
+[[step]]
+kind = "quiz"
+prompt = "`hl.dsp.window.close()` and `hl.dsp.window.kill()` both get rid of a window. What is the difference?"
+choices = [
+  "close asks the app to quit (it can still offer to save); kill terminates it immediately.",
+  "close hides the window; kill closes it.",
+  "close works on the active window only; kill on any window.",
+  "There is none.",
+]
+correct = 0
+explain = "Prefer `close`, the same thing Super + W does. Reach for `kill` only when an app has frozen."
+
+[[step]]
+kind = "type"
+prompt = "Close the focused window politely from the shell."
+hint = "The dispatcher lives in `hl.dsp.window` and needs no arguments for the active window. Quote it: `()` means something to bash."
+answer = "hyprctl dispatch 'hl.dsp.window.close()'"
+accept = ['''^hyprctl dispatch ['"]hl\.dsp\.window\.close\(\)['"]$''']
+explain = "Without quotes, bash would stop at `(` with a syntax error before hyprctl ever ran."
+
+[[step]]
+kind = "explore"
+prompt = "Read the current width of window borders."
+command = "hyprctl getoption general:border_size"
+explain = "`getoption` takes `section:option`, the same names as in the Lua `hl.config({ general = { border_size = ... } })` tables."
+
+[[step]]
+kind = "quiz"
+prompt = "Older guides say `hyprctl keyword general:border_size 4`. On Omarchy, with its Lua config, what do you use instead?"
+choices = [
+  "`hyprctl eval 'hl.config({ general = { border_size = 4 } })'`",
+  "`hyprctl set general:border_size 4`",
+  "`hyprctl dispatch border_size 4`",
+  "`hyprctl keyword` works the same with Lua.",
+]
+correct = 0
+explain = "`keyword` only works with the old `hyprland.conf` format. With Lua, `hyprctl eval` runs Lua inside Hyprland, and `hl.config` is the same call your config files use."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: remove the outer gaps around windows (`general:gaps_out`) right now, without editing any file."
+hint = "`hyprctl eval` with `hl.config({ general = { gaps_out = 0 } })`."
+answer = "hyprctl eval 'hl.config({ general = { gaps_out = 0 } })'"
+accept = ['''^hyprctl eval ['"]hl\.config\(\{ ?general ?= ?\{ ?gaps_out ?= ?0 ?,? ?\} ?,? ?\}\)['"]$''']
+explain = "`eval` writes nothing to disk, so the change is gone after a reload or restart. To keep it, put the same `hl.config` call in `~/.config/hypr/looknfeel.lua`."

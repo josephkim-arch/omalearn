@@ -1,0 +1,142 @@
+id = "pipes-02-redirect"
+title = "Redirecting input and output"
+level = "beginner"
+summary = "> >> < 2> 2>&1 &> /dev/null"
+intro = """
+Redirections connect a command's streams to files instead of the screen or keyboard.
+
+```bash
+ls /etc > list.txt          # stdout to a file (overwrite)
+echo done >> list.txt       # stdout to a file (append)
+wc -l < list.txt            # stdin from a file
+ls /nope 2> errors.txt      # stderr to a file
+cmd > all.txt 2>&1          # both streams to one file
+cmd &> /dev/null            # throw everything away
+```
+"""
+
+[[cmd]]
+name = "> / >>"
+usage = "CMD > FILE · CMD >> FILE"
+desc = "Send stdout to FILE; > truncates it first, >> appends."
+example = "date >> log.txt"
+
+[[cmd]]
+name = "<"
+usage = "CMD < FILE"
+desc = "Read stdin from FILE."
+example = "wc -l < list.txt"
+
+[[cmd]]
+name = "2> / 2>&1"
+usage = "CMD 2> FILE · CMD > FILE 2>&1"
+desc = "2> sends stderr to FILE; 2>&1 sends stderr wherever stdout currently goes."
+example = "make > build.log 2>&1"
+
+[[cmd]]
+name = "&> /dev/null"
+usage = "CMD &> /dev/null"
+desc = "Bash shorthand for > FILE 2>&1. /dev/null discards everything written to it."
+example = "ping -c1 archlinux.org &> /dev/null && echo up"
+
+[[step]]
+kind = "do"
+prompt = "Save the list of names in `/etc` into a file called `etc-list.txt`."
+hint = "`>` points stdout at a file."
+answer = "ls /etc > etc-list.txt"
+explain = "Nothing appears on screen: the output went into the file. `>` creates it, or empties it if it already exists."
+[[step.check]]
+type = "file_contains"
+path = "etc-list.txt"
+text = "os-release"
+
+[[step]]
+kind = "do"
+prompt = "Add a final line `done` to `etc-list.txt` without wiping what's already there."
+hint = "Double the arrow to append."
+answer = "echo done >> etc-list.txt"
+explain = "`>>` is the safe choice for logs and notes you keep adding to."
+[[step.check]]
+type = "file_regex"
+path = "etc-list.txt"
+pattern = '(?m)^done$'
+[[step.check]]
+type = "file_contains"
+path = "etc-list.txt"
+text = "os-release"
+
+[[step]]
+kind = "quiz"
+prompt = "What does `sort names.txt > names.txt` leave in `names.txt`?"
+choices = [
+  "The names, sorted",
+  "Nothing: the file ends up empty",
+  "The names, unchanged",
+  "An error, and the file is untouched",
+]
+correct = 1
+explain = "The shell sets up `> names.txt` (truncating it) before `sort` starts, so sort reads an empty file. Write to a new file, or use `sort -o names.txt names.txt`."
+
+[[step]]
+kind = "do"
+prompt = "Run `ls /nope` and save its error message into `errors.txt`."
+hint = "Errors go to stream 2. Put the stream number in front of the arrow."
+answer = "ls /nope 2> errors.txt"
+explain = "A plain `>` would leave `errors.txt` empty and still print the error, because `>` only redirects stream 1."
+[[step.check]]
+type = "file_contains"
+path = "errors.txt"
+text = "No such file"
+
+[[step]]
+kind = "do"
+prompt = "Run `ls /etc/os-release /nope` and capture both the normal output and the error in `all.txt`."
+hint = "Redirect stdout to the file first, then send stderr to the same place with `2>&1`."
+answer = "ls /etc/os-release /nope > all.txt 2>&1"
+explain = "`2>&1` means *stream 2 goes where stream 1 goes right now*. Bash's `&> all.txt` is a shortcut for the same thing."
+[[step.check]]
+type = "file_contains"
+path = "all.txt"
+text = "/etc/os-release"
+[[step.check]]
+type = "file_contains"
+path = "all.txt"
+text = "No such file"
+
+[[step]]
+kind = "quiz"
+prompt = "Which sends both stdout and stderr into `out.txt`?"
+choices = [
+  "cmd > out.txt 2>&1",
+  "cmd 2>&1 > out.txt",
+  "cmd > out.txt > 2",
+  "cmd 2> out.txt",
+]
+correct = 0
+explain = "Redirections apply left to right. In the second option stderr is pointed at the screen (where stdout was at that moment) before stdout moves to the file."
+
+[[step]]
+kind = "do"
+prompt = "Count the lines of `etc-list.txt` so that only the number is printed, without the file name."
+hint = "`wc -l FILE` prints the name. Feed the file through stdin instead."
+answer = "wc -l < etc-list.txt"
+explain = "Reading from stdin, `wc` has no file name to print. Handy when you want just the number in a script."
+[[step.check]]
+type = "output_regex"
+pattern = '^\d+\s*$'
+[[step.check]]
+type = "command_regex"
+pattern = '<'
+
+[[step]]
+kind = "do"
+prompt = "Run `ls /etc/os-release /nope` so that nothing at all shows on the screen."
+hint = "Send both streams to `/dev/null`, the bottomless bin."
+answer = "ls /etc/os-release /nope &> /dev/null"
+explain = "Scripts often do this and only check whether the command succeeded, which is the next lesson."
+[[step.check]]
+type = "command_regex"
+pattern = '^ls .*/dev/null'
+[[step.check]]
+type = "output_regex"
+pattern = '^$'

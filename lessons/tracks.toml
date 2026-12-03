@@ -1,0 +1,90 @@
+[[track]]
+id = "basics"
+title = "First Steps"
+icon = "󰉋"
+blurb = "Move around the filesystem and manage files."
+level = "beginner"
+
+[[track]]
+id = "text"
+title = "Reading & Searching"
+icon = "󰈞"
+blurb = "View files and find what you need with grep and find."
+level = "beginner"
+
+[[track]]
+id = "pipes"
+title = "Pipes & Redirection"
+icon = "󰈐"
+blurb = "Chain small tools into powerful one-liners."
+level = "beginner"
+
+[[track]]
+id = "sedawk"
+title = "Text Surgery"
+icon = "󰈙"
+blurb = "Edit and reshape text streams with sed, awk and tr."
+level = "intermediate"
+
+[[track]]
+id = "perms"
+title = "Permissions & Users"
+icon = "󰌾"
+blurb = "Who can read, write and run what, and when to sudo."
+level = "intermediate"
+
+[[track]]
+id = "procs"
+title = "Processes & Jobs"
+icon = "󰍛"
+blurb = "See what is running and stop what shouldn't be."
+level = "intermediate"
+
+[[track]]
+id = "pacman"
+title = "Packages"
+icon = "󰏗"
+blurb = "Install, update and remove software with pacman and yay."
+level = "beginner"
+
+[[track]]
+id = "systemd"
+title = "Services & Logs"
+icon = "󰒓"
+blurb = "Control services with systemctl and read logs with journalctl."
+level = "intermediate"
+
+[[track]]
+id = "system"
+title = "Disks, Network & Hardware"
+icon = "󰋊"
+blurb = "Check space, mounts, interfaces, ports and hardware."
+level = "beginner"
+
+[[track]]
+id = "omarchy"
+title = "The omarchy Command"
+icon = "󰣇"
+blurb = "Themes, updates, installs and menus from the command center."
+level = "beginner"
+
+[[track]]
+id = "hyprland"
+title = "Hyprland from the Shell"
+icon = "󰖯"
+blurb = "Query and drive your desktop with hyprctl."
+level = "intermediate"
+
+[[track]]
+id = "git"
+title = "Git Essentials"
+icon = "󰊢"
+blurb = "Track changes, branch and undo mistakes with git."
+level = "beginner"
+
+[[track]]
+id = "power"
+title = "Power-User Shell"
+icon = "󰆍"
+blurb = "Variables, globs, aliases, scripts and archives."
+level = "intermediate"

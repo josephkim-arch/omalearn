@@ -1,0 +1,148 @@
+id = "git-03-branches"
+title = "Branches and merging"
+level = "beginner"
+summary = "git switch -c, branch, switch, merge, conflicts"
+intro = """
+A branch is a movable name for a line of commits. Make one for each experiment: commits on it leave `main` untouched until you *merge* them back.
+
+If `main` hasn't moved since you branched, the merge is a *fast-forward*: git just slides `main` forward. If both sides have new commits, git creates a *merge commit* with two parents. When both sides changed the same lines, git stops with a *conflict* and you decide what the file should say.
+
+```bash
+git switch -c feature     # create and move to a branch
+git switch main           # go back
+git merge feature         # bring feature's commits into main
+git branch -d feature     # delete it once merged
+```
+"""
+
+[[cmd]]
+name = "git switch"
+usage = "git switch [-c] BRANCH"
+desc = "Move to a branch, updating your files to match it; -c creates the branch first, starting from the current commit."
+example = "git switch -c fix-typo"
+
+[[cmd]]
+name = "git branch"
+usage = "git branch [-d BRANCH]"
+desc = "List local branches with * marking the current one; -d deletes a branch that has been merged."
+example = "git branch -d fix-typo"
+
+[[cmd]]
+name = "git merge"
+usage = "git merge [--no-ff] [--abort] BRANCH"
+desc = "Join BRANCH's commits into the current branch: fast-forward when possible, otherwise a merge commit. --abort cancels a conflicted merge."
+example = "git merge feature"
+
+[[cmd]]
+name = "git log --graph"
+usage = "git log --oneline --graph [--all]"
+desc = "Draw the commit history as a text graph showing where branches split and merged; --all includes every branch."
+example = "git log --oneline --graph --all"
+
+[[step]]
+kind = "do"
+prompt = "The repository `app` is in your home. Go into it, then create a branch called `feature` and move onto it, with one git command."
+hint = "`git switch` has a flag that *creates* the branch first."
+answer = "cd ~/app && git switch -c feature"
+explain = "`git switch -c feature` is short for `git branch feature` followed by `git switch feature`. Older guides use `git checkout -b feature`, which does the same."
+setup = [
+  "git config --global user.name Learner && git config --global user.email learner@example.com && git config --global init.defaultBranch main",
+  "mkdir -p ~/app && cd ~/app && git init -q && printf 'title: My App\\nversion: 1\\n' > app.txt && git add app.txt && git commit -qm 'Start app'",
+  "cd ~/app && git switch -qc tweak && sed -i 's/My App/Our App/' app.txt && git commit -qam 'Rename to Our App' && git switch -q main",
+  "cd ~/app && sed -i 's/My App/The App/' app.txt && git commit -qam 'Rename to The App'",
+]
+[[step.check]]
+type = "file_contains"
+path = "app/.git/HEAD"
+text = "refs/heads/feature"
+[[step.check]]
+type = "cwd"
+path = "app"
+
+[[step]]
+kind = "do"
+prompt = "On `feature`, append the line `dark mode` to `app.txt` and commit the change."
+hint = "`>>` appends a line to a file. Then `git add` and `git commit -m`."
+answer = "echo \"dark mode\" >> app.txt && git add app.txt && git commit -m \"Add dark mode\""
+explain = "The commit lives on `feature` only. `git switch main` now would show `app.txt` without the new line."
+[[step.check]]
+type = "file_contains"
+path = "app/app.txt"
+text = "dark mode"
+[[step.check]]
+type = "file_contains"
+path = "app/.git/logs/refs/heads/feature"
+text = "commit: "
+
+[[step]]
+kind = "do"
+prompt = "List the branches in this repository and see which one you're on."
+hint = "The command is the name of the thing you're listing."
+answer = "git branch"
+explain = "`*` marks the current branch. `tweak` was made earlier by someone else; you'll meet it in a moment."
+[[step.check]]
+type = "command_regex"
+pattern = '^git branch( -(v|vv|a|l|-list))*\s*$'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\* feature'
+
+[[step]]
+kind = "do"
+prompt = "Go back to `main` and merge `feature` into it."
+hint = "Switch first: a merge always brings the named branch *into the current one*."
+answer = "git switch main && git merge feature"
+explain = "*Fast-forward*: `main` had no new commits since `feature` split off, so git only moved the `main` label forward. No merge commit was needed."
+[[step.check]]
+type = "file_contains"
+path = "app/.git/HEAD"
+text = "refs/heads/main"
+[[step.check]]
+type = "command_regex"
+pattern = 'git merge feature'
+[[step.check]]
+type = "output_contains"
+text = "Fast-forward"
+
+[[step]]
+kind = "quiz"
+prompt = "`main` and `tweak` each have a commit the other doesn't. What does `git merge tweak` on `main` create, if there are no conflicts?"
+choices = [
+  "A merge commit with two parents",
+  "A fast-forward of `main` to `tweak`",
+  "A copy of `tweak` named `main-tweak`",
+  "Nothing: branches that diverged can't be merged",
+]
+correct = 0
+explain = "Fast-forward only works when the current branch is an ancestor of the other one. Otherwise git records a merge commit joining both histories. `git merge --no-ff` forces a merge commit even when a fast-forward would do."
+
+[[step]]
+kind = "do"
+prompt = "Merge `tweak` into `main`. Both branches renamed the app on the same line, so expect git to stop with a conflict."
+hint = "Same command as before, different branch name."
+answer = "git merge tweak"
+explain = "Git wrote both versions into `app.txt` between `<<<<<<<`, `=======` and `>>>>>>>` markers. `git status` lists it under *Unmerged paths*. `git merge --abort` would cancel and put everything back."
+[[step.check]]
+type = "command_regex"
+pattern = 'git merge tweak'
+[[step.check]]
+type = "output_contains"
+text = "CONFLICT"
+[[step.check]]
+type = "path_exists"
+path = "app/.git/MERGE_HEAD"
+
+[[step]]
+kind = "do"
+prompt = "Challenge: resolve the conflict. `app.txt` must end up as `title: Our App`, `version: 1`, `dark mode` on three lines, with no markers. Then finish the merge."
+hint = "Look with `cat app.txt`. Rewrite it (`printf '...\\n...\\n...\\n' > app.txt` works here; normally you'd use an editor), `git add` it, then `git commit --no-edit` to keep git's merge message."
+answer = "printf 'title: Our App\\nversion: 1\\ndark mode\\n' > app.txt && git add app.txt && git commit --no-edit"
+explain = "`git add` marks the file as resolved; the commit concludes the merge. `git log --oneline --graph` now shows the two lines of history joining. A plain `git commit` would open an editor for the message, which the practice shell can't do."
+[[step.check]]
+type = "file_regex"
+path = "app/app.txt"
+pattern = '\Atitle: Our App\nversion: 1\ndark mode\n?\z'
+[[step.check]]
+type = "file_regex"
+path = "app/.git/logs/HEAD"
+pattern = 'commit \(merge\): [^\n]*\n\z'

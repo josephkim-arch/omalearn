@@ -1,0 +1,197 @@
+id = "git-04-undo"
+title = "Undoing mistakes"
+level = "intermediate"
+summary = "git restore, commit --amend, revert, reset, stash, reflog"
+intro = """
+Almost everything in git can be undone. Which tool depends on where the mistake is:
+
+```bash
+git restore FILE            # an unstaged edit
+git restore --staged FILE   # something staged by accident
+git commit --amend          # the last commit
+git revert COMMIT           # a commit others already have
+git reset --soft HEAD~2     # your own local history
+```
+
+`git restore` and `git reset --hard` throw away uncommitted work for good. Committed work survives almost anything: `git reflog` remembers every commit your branch pointed to.
+"""
+
+[[cmd]]
+name = "git restore"
+usage = "git restore [--staged] PATH..."
+desc = "Discard unstaged changes to files (they can't be recovered); --staged unstages instead and leaves the file alone."
+example = "git restore --staged secret.txt"
+
+[[cmd]]
+name = "git commit --amend"
+usage = "git commit --amend [-m MESSAGE | --no-edit]"
+desc = "Replace the last commit with a new one that includes what's staged now and, with -m, a new message."
+example = "git commit --amend -m \"Fix login bug\""
+
+[[cmd]]
+name = "git revert"
+usage = "git revert [--no-edit] COMMIT"
+desc = "Make a new commit that reverses COMMIT's changes; history is kept, so it's safe on shared branches."
+example = "git revert HEAD"
+
+[[cmd]]
+name = "git reset"
+usage = "git reset [--soft | --mixed | --hard] COMMIT"
+desc = "Move the current branch to COMMIT. --soft keeps changes staged, --mixed (default) keeps them unstaged, --hard discards them."
+example = "git reset --soft HEAD~2"
+
+[[cmd]]
+name = "git stash"
+usage = "git stash [push | list | pop]"
+desc = "Save uncommitted changes to tracked files and clean the working tree; pop reapplies the latest stash and drops it."
+example = "git stash && git switch main && git stash pop"
+
+[[cmd]]
+name = "git reflog"
+usage = "git reflog [BRANCH]"
+desc = "List where HEAD (or BRANCH) has pointed, newest first, as HEAD@{0}, HEAD@{1}, ...; finds commits lost to reset or amend."
+example = "git reset --hard HEAD@{1}"
+
+[[step]]
+kind = "do"
+prompt = "In the `journal` repository you overwrote `day.md` by accident. Go there and bring back the last committed version."
+hint = "Run `git status`: it suggests the command that discards changes in the working directory."
+answer = "cd ~/journal && git restore day.md"
+explain = "The edit is gone for good: git never stored it. Older guides use `git checkout -- day.md`, which does the same."
+setup = [
+  "git config --global user.name Learner && git config --global user.email learner@example.com && git config --global init.defaultBranch main",
+  "mkdir -p ~/journal && cd ~/journal && git init -q && printf '# Monday\\n- breakfast: toast\\n' > day.md && git add day.md && git commit -qm 'Start journal'",
+  "printf 'oops\\n' > ~/journal/day.md",
+]
+[[step.check]]
+type = "file_regex"
+path = "journal/day.md"
+pattern = '\A# Monday\n- breakfast: toast\n\z'
+[[step.check]]
+type = "command_regex"
+pattern = 'git (restore|checkout)'
+[[step.check]]
+type = "cwd"
+path = "journal"
+
+[[step]]
+kind = "do"
+prompt = "You just staged `secret.txt` by accident. Unstage it without deleting the file, then check the status to confirm."
+hint = "`git restore` with the flag for the *staging area*, then `git status`."
+answer = "git restore --staged secret.txt && git status"
+explain = "`secret.txt` is back to *untracked* and the file is untouched. `git reset secret.txt` does the same thing. Add it to `.gitignore` so it can't happen again."
+setup = ["cd ~/journal && printf 'password=hunter2\\n' > secret.txt && git add secret.txt"]
+[[step.check]]
+type = "command_regex"
+pattern = 'git status'
+[[step.check]]
+type = "output_regex"
+pattern = 'Untracked files:[\s\S]*secret\.txt'
+[[step.check]]
+type = "output_not_contains"
+text = "new file:"
+[[step.check]]
+type = "path_exists"
+path = "journal/secret.txt"
+
+[[step]]
+kind = "do"
+prompt = "Your last commit is called `Ad dinner`. Fix the message to `Add dinner` without adding another commit."
+hint = "`git commit` has a flag to *amend* the last commit. Give the new message with `-m`."
+answer = "git commit --amend -m \"Add dinner\""
+explain = "Amend replaces the commit with a new one (new hash). Stage a forgotten file first and `git commit --amend --no-edit` adds it while keeping the message. Only amend commits you haven't shared yet."
+setup = ["cd ~/journal && printf -- '- dinner: soup\\n' >> day.md && git commit -qam 'Ad dinner'"]
+[[step.check]]
+type = "file_contains"
+path = "journal/.git/logs/HEAD"
+text = "commit (amend): Add dinner"
+
+[[step]]
+kind = "do"
+prompt = "The latest commit, `Remove breakfast`, was a mistake and the team already has it. Undo its changes with a new commit, leaving history as it is."
+hint = "`git revert` takes the commit to undo. The latest one is `HEAD`."
+answer = "git revert HEAD"
+explain = "The new commit is named `Revert \"Remove breakfast\"`. In a real terminal git opens your editor for the message first; `--no-edit` accepts the default."
+setup = ["cd ~/journal && sed -i '/breakfast/d' day.md && git commit -qam 'Remove breakfast'"]
+[[step.check]]
+type = "file_contains"
+path = "journal/day.md"
+text = "breakfast: toast"
+[[step.check]]
+type = "file_regex"
+path = "journal/.git/logs/HEAD"
+pattern = 'revert: [^\n]*\n\z'
+
+[[step]]
+kind = "quiz"
+prompt = "`git reset --hard HEAD~1` and `git reset --soft HEAD~1` both move the branch back one commit. What is different?"
+choices = [
+  "--soft keeps that commit's changes staged; --hard discards them and any uncommitted edits",
+  "--soft only works on unpushed commits; --hard works on any",
+  "--hard keeps the changes in a stash; --soft deletes them",
+  "There is no difference unless the commit was a merge",
+]
+correct = 0
+explain = "`--soft` moves only the branch. The default `--mixed` also unstages. `--hard` also overwrites your files, so uncommitted edits are lost for good. The reflog can still find the commit itself."
+
+[[step]]
+kind = "do"
+prompt = "The last two commits are both called `wip`. Combine them into one commit called `Add lunch`, keeping their changes, then show the log in one-line form."
+hint = "Move the branch back two commits (`HEAD~2`) with the `git reset` mode that keeps their changes staged, then commit and show the log."
+answer = "git reset --soft HEAD~2 && git commit -m \"Add lunch\" && git log --oneline"
+explain = "`--soft` left both commits' changes staged, so one `git commit` recorded them together. This rewrites history: fine for local commits, not for ones you've pushed."
+setup = ["cd ~/journal && printf -- '- lunch: salad\\n' >> day.md && git commit -qam wip && printf -- '- dessert: cake\\n' >> day.md && git commit -qam wip"]
+[[step.check]]
+type = "command_regex"
+pattern = 'git log'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^[0-9a-f]{7,} (\([^)\n]*\) )?Add lunch$'
+[[step.check]]
+type = "output_not_contains"
+text = "wip"
+[[step.check]]
+type = "output_contains"
+text = "Revert \"Remove breakfast\""
+[[step.check]]
+type = "file_contains"
+path = "journal/day.md"
+text = "lunch: salad"
+[[step.check]]
+type = "file_contains"
+path = "journal/day.md"
+text = "dessert: cake"
+
+[[step]]
+kind = "do"
+prompt = "You're halfway through an edit to `day.md` and need a clean `day.md` for a moment. In one line: set the edit aside, print `day.md` to see it's gone, then bring the edit back."
+hint = "`git stash`, `cat day.md`, then the stash subcommand that reapplies and removes the latest entry."
+answer = "git stash && cat day.md && git stash pop"
+explain = "`git stash list` shows saved entries as `stash@{0}`, `stash@{1}`, ... `git stash apply` reapplies without dropping. Untracked files like `secret.txt` aren't stashed unless you add `-u`."
+setup = ["cd ~/journal && printf -- '- snack: TODO\\n' >> day.md"]
+[[step.check]]
+type = "command_regex"
+pattern = 'git stash'
+[[step.check]]
+type = "output_contains"
+text = "Dropped refs/stash"
+[[step.check]]
+type = "file_contains"
+path = "journal/day.md"
+text = "snack: TODO"
+
+[[step]]
+kind = "do"
+prompt = "Challenge: someone ran `git reset --hard HEAD~1`, and `Add lunch` vanished from `git log`. Find it in the reflog and put `main` back on it."
+hint = "`git reflog` lists where HEAD has been, newest first. Find the entry from just before the reset and `git reset --hard` to it."
+answer = "git reflog && git reset --hard HEAD@{1}"
+explain = "Commits a branch no longer points to stay in the reflog for at least 30 days (`gc.reflogExpireUnreachable`). The uncommitted snack edit is gone for good: the reflog only knows commits."
+setup = ["cd ~/journal && git reset -q --hard HEAD~1"]
+[[step.check]]
+type = "file_contains"
+path = "journal/day.md"
+text = "lunch: salad"
+[[step.check]]
+type = "file_regex"
+path = "journal/.git/logs/HEAD"
+pattern = '(reset: moving to (HEAD@\{\d+\}|main@\{\d+\}|ORIG_HEAD|[0-9a-f]{4,40})|merge [^\n]*: Fast-forward)\n\z'

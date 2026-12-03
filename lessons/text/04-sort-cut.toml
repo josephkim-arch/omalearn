@@ -1,0 +1,122 @@
+id = "text-04-sort-cut"
+title = "Sorting and slicing text"
+level = "intermediate"
+summary = "sort, uniq, cut, tr"
+intro = """
+Four small tools turn raw text into answers. `sort` orders lines, `uniq` collapses repeats, `cut` pulls out columns, `tr` swaps or deletes characters.
+
+They shine when chained with `|`, which passes one command's output to the next (the Pipes track covers it in depth):
+
+```bash
+cut -d, -f2 visits.csv | sort | uniq -c | sort -rn
+```
+"""
+
+[[cmd]]
+name = "sort"
+usage = "sort [-n] [-r] [-u] [-t SEP -k N] FILE"
+desc = "Sort lines; -n numerically, -r reverse, -u drop duplicates, -t/-k sort by a field."
+example = "sort -t, -k2 visits.csv"
+
+[[cmd]]
+name = "uniq"
+usage = "uniq [-c] [-d] FILE"
+desc = "Collapse adjacent duplicate lines (sort first); -c prefix counts, -d only repeated lines."
+example = "sort names.txt | uniq -c"
+
+[[cmd]]
+name = "cut"
+usage = "cut -d SEP -f LIST FILE"
+desc = "Print selected fields of each line; -d sets the separator (default tab), -f picks fields like 2 or 1,3."
+example = "cut -d: -f1 /etc/passwd"
+
+[[cmd]]
+name = "tr"
+usage = "tr SET1 SET2 · tr -d SET"
+desc = "Translate or delete characters from stdin. Reads only stdin, never a file argument."
+example = "tr a-z A-Z < notes.txt"
+
+[[step]]
+kind = "do"
+prompt = "Sort the numbers in `data/scores.txt` from smallest to largest."
+hint = "Plain `sort` compares text. One flag makes it compare numbers."
+answer = "sort -n data/scores.txt"
+explain = "Add `-r` for largest first. `-h` sorts human sizes like 2K, 1M, 3G."
+setup = [
+  "mkdir -p ~/data",
+  "printf '%s\\n' 42 7 100 7 15 > ~/data/scores.txt",
+  "printf '%s\\n' date,user,page 2026-11-28,alice,/home 2026-11-28,bob,/blog 2026-11-29,alice,/blog 2026-11-29,carol,/home 2026-11-30,bob,/home 2026-11-30,alice,/shop > ~/data/visits.csv",
+]
+[[step.check]]
+type = "output_regex"
+pattern = '^7\n7\n15\n42\n100\n?$'
+
+[[step]]
+kind = "quiz"
+prompt = "Why does plain `sort` put `100` before `7`?"
+choices = [
+  "It sorts by line length",
+  "It compares text character by character, and 1 comes before 7",
+  "It keeps the original order for numbers",
+  "It's a bug in sort",
+]
+correct = 1
+explain = "Without `-n`, lines are strings. `1` < `7`, so `100` wins before the second character is even looked at."
+
+[[step]]
+kind = "do"
+prompt = "Print only the user column (the 2nd, comma-separated) of `data/visits.csv`."
+hint = "`cut` needs the separator (`-d`) and the field number (`-f`)."
+answer = "cut -d, -f2 data/visits.csv"
+explain = "`-f1,3` picks several fields; `-f2-` means field 2 to the end."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^carol$'
+[[step.check]]
+type = "command_regex"
+pattern = '^cut '
+
+[[step]]
+kind = "do"
+prompt = "List each user from `data/visits.csv` once, sorted. (The header word `user` may show up too.)"
+hint = "Pipe the `cut` output into `sort`, then into `uniq`."
+answer = "cut -d, -f2 data/visits.csv | sort | uniq"
+explain = "`sort -u` does sort and uniq in one step."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^alice\nbob\ncarol$'
+
+[[step]]
+kind = "quiz"
+prompt = "You run `uniq` on an unsorted file and duplicates remain. Why?"
+choices = [
+  "uniq only compares the first word of each line",
+  "uniq needs -a to remove all duplicates",
+  "uniq ignores lines longer than 80 characters",
+  "uniq only collapses duplicate lines that are next to each other",
+]
+correct = 3
+explain = "That's why you almost always see `sort | uniq`. Sorting puts identical lines next to each other."
+
+[[step]]
+kind = "do"
+prompt = "Count visits per user, most visits first, and skip the header line."
+hint = "`tail -n +2` starts from line 2. Then `sort | uniq -c`, then sort the counts numerically in reverse."
+answer = "cut -d, -f2 data/visits.csv | tail -n +2 | sort | uniq -c | sort -rn"
+explain = "This *count, then rank* pattern works for any log: top IPs, top error messages, most-used commands in your history."
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*3 alice\n\s*2 bob\n\s*1 carol\n?$'
+
+[[step]]
+kind = "do"
+prompt = "Print `data/visits.csv` with every lowercase letter turned into uppercase."
+hint = "`tr a-z A-Z` translates, but reads only standard input: feed it the file with `<` or a pipe."
+answer = "tr a-z A-Z < data/visits.csv"
+explain = "`tr -d` deletes characters instead: `tr -d ,` removes every comma."
+[[step.check]]
+type = "output_contains"
+text = "2026-11-30,ALICE,/SHOP"
+[[step.check]]
+type = "command_regex"
+pattern = '\btr '

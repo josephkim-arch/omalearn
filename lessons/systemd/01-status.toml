@@ -1,0 +1,82 @@
+id = "systemd-01-status"
+title = "Is it running?"
+level = "intermediate"
+summary = "systemctl status, is-active, is-enabled, list-units, --failed"
+intro = """
+systemd starts and supervises everything in the background: networking,
+Bluetooth, audio, the login screen. Each thing it manages is a **unit**: a
+`.service` runs a program, a `.timer` runs one on a schedule, a `.target`
+groups others.
+
+`systemctl` asks about units and controls them. Asking needs no `sudo`.
+
+```bash
+systemctl status NetworkManager --no-pager
+```
+
+`--no-pager` prints straight to the terminal instead of opening `less`.
+"""
+
+[[cmd]]
+name = "systemctl status"
+usage = "systemctl status UNIT [--no-pager]"
+desc = "Show whether a unit is loaded, enabled and running, plus its latest log lines."
+example = "systemctl status bluetooth --no-pager"
+
+[[cmd]]
+name = "systemctl is-active / is-enabled"
+usage = "systemctl is-active|is-enabled UNIT"
+desc = "Print one word: active/inactive/failed, or enabled/disabled/static. Exit code 0 for active, and for enabled or static."
+example = "systemctl is-enabled sshd"
+
+[[cmd]]
+name = "systemctl list-units"
+usage = "systemctl list-units [--type=service] [--state=running] [--failed] [--no-pager]"
+desc = "List loaded units, filtered by type or state."
+example = "systemctl --failed --no-pager"
+
+[[step]]
+kind = "explore"
+prompt = "Look at the status of the journal service, the unit that collects every log on the system."
+command = "systemctl status systemd-journald --no-pager"
+explain = "*Loaded* shows the unit file and whether it starts at boot. *Active* shows whether it runs now and since when. The last lines are its newest log messages."
+
+[[step]]
+kind = "quiz"
+prompt = "A unit shows `Loaded: ... disabled` and `Active: active (running)`. What does that mean?"
+choices = [
+  "It is broken and should be restarted.",
+  "It runs right now but will not start by itself at the next boot.",
+  "It starts at boot but is not running now.",
+  "It is a timer, not a service.",
+]
+correct = 1
+explain = "*Enabled* is about boot, *active* is about now. They are independent: someone started this unit by hand, or another unit pulled it in. `static` means it has no install section and only starts when something else needs it."
+
+[[step]]
+kind = "explore"
+prompt = "Ask for just the running state of NetworkManager, as a single word."
+command = "systemctl is-active NetworkManager"
+explain = "`is-active` prints one word and sets the exit code, which makes it handy in scripts: `systemctl is-active --quiet sshd && echo up`."
+
+[[step]]
+kind = "type"
+prompt = "Something feels broken after an update. List every unit that failed."
+hint = "There is a dedicated flag for units in the *failed* state."
+answer = "systemctl --failed"
+accept = ['^systemctl (list-units )?--failed( --no-pager)?$', '^systemctl (list-units )?--state=failed( --no-pager)?$', '^systemctl --no-pager (list-units )?--failed$']
+explain = "`systemctl --failed` is short for `systemctl list-units --failed`. An empty list is good news. For each failed unit, `systemctl status UNIT` and its logs tell you why."
+
+[[step]]
+kind = "explore"
+prompt = "List only the services that are running right now."
+command = "systemctl list-units --type=service --state=running --no-pager"
+explain = "`--type` and `--state` filter the list. Without them, `list-units` also shows mounts, devices, sockets and targets."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: check whether the Bluetooth service is set to start at boot, without the full status page."
+hint = "The one-word query about boot, not about now."
+answer = "systemctl is-enabled bluetooth"
+accept = ['^systemctl is-enabled bluetooth(\.service)?$']
+explain = "`is-enabled` answers `enabled`, `disabled`, `static` or `masked`. `.service` is optional: systemctl assumes it when you give a bare name."

@@ -1,0 +1,105 @@
+id = "pipes-01-pipe"
+title = "The pipe"
+level = "beginner"
+summary = "Chaining commands with |"
+intro = """
+`A | B` connects A's standard output to B's standard input. Each tool does one small job, and the pipe turns them into a pipeline.
+
+```bash
+ls /usr/bin | wc -l                    # how many programs?
+cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 3
+```
+
+Build pipelines one stage at a time: run the first command, look at the output, add the next `|`.
+"""
+
+[[cmd]]
+name = "|"
+usage = "CMD1 | CMD2 | CMD3"
+desc = "Pipe: send CMD1's standard output into CMD2's standard input."
+example = "ls /usr/bin | wc -l"
+
+[[cmd]]
+name = "head / tail in pipes"
+usage = "... | head -n N"
+desc = "Keep only the first (or last) N lines of whatever comes down the pipe."
+example = "sort -rn scores.txt | head -n 3"
+
+[[step]]
+kind = "read"
+prompt = """
+Every program has three standard streams:
+
+- **stdin** (0): input, normally the keyboard
+- **stdout** (1): normal output, normally the screen
+- **stderr** (2): error messages, also the screen
+
+A pipe connects only stdout to the next stdin. Error messages still go to the screen, which is usually what you want.
+"""
+
+[[step]]
+kind = "do"
+prompt = "Count how many programs are in `/usr/bin`."
+hint = "List the directory, then pipe the list into the line counter."
+answer = "ls /usr/bin | wc -l"
+explain = "When `ls` writes to a pipe instead of a terminal it prints one name per line, which is why `wc -l` gets the right count."
+[[step.check]]
+type = "command_regex"
+pattern = '\|\s*wc -l'
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*\d+\s*$'
+
+[[step]]
+kind = "do"
+prompt = "Show the names of the 3 largest files in `logs`, largest first, and nothing else."
+hint = "`ls -S` sorts by size, biggest first. Pipe it into `head`."
+answer = "ls -S logs | head -n 3"
+explain = "`head` stops reading once it has its lines, so this stays fast even on huge listings. In your own terminal `ls` is Omarchy's `eza -lh` alias, where `-S` shows block sizes instead of sorting: use `command ls -S` there."
+setup = [
+  "mkdir -p ~/logs",
+  "truncate -s 3M ~/logs/big.log",
+  "truncate -s 2M ~/logs/medium.log",
+  "truncate -s 1M ~/logs/small.log",
+  "echo tiny > ~/logs/tiny.log",
+]
+[[step.check]]
+type = "output_regex"
+pattern = '^big\.log\nmedium\.log\nsmall\.log\n?$'
+
+[[step]]
+kind = "quiz"
+prompt = "What does `grep error app.log | wc -l` print?"
+choices = [
+  "The number of lines in app.log",
+  "The matching lines, followed by a count",
+  "The number of lines that contain error",
+  "The total number of times error appears, even several per line",
+]
+correct = 2
+explain = "grep outputs matching lines; `wc -l` counts them. A line with two matches still counts once. `grep -c error app.log` gives the same number."
+
+[[step]]
+kind = "do"
+prompt = "In `access.log` the first field (space-separated) is the client IP. Print the request count per IP, busiest first."
+hint = "Build it in stages: `cut -d' ' -f1`, then `sort`, then `uniq -c`, then `sort -rn`."
+answer = "cut -d' ' -f1 access.log | sort | uniq -c | sort -rn"
+explain = "`uniq -c` needs sorted input; the final `sort -rn` ranks by the counts it adds."
+setup = [
+  '''for ip in 10.0.0.7 10.0.0.3 10.0.0.7 10.0.0.9 10.0.0.7 10.0.0.3 10.0.0.7; do echo "$ip - - [01/Dec/2026:10:00:01] \"GET / HTTP/1.1\" 200 512"; done > ~/access.log''',
+  '''echo '10.0.0.9 - - [01/Dec/2026:10:00:02] "GET /admin HTTP/1.1" 404 128' >> ~/access.log''',
+  '''echo '10.0.0.3 - - [01/Dec/2026:10:00:03] "POST /login HTTP/1.1" 500 64' >> ~/access.log''',
+]
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*4 10\.0\.0\.7\n\s*3 10\.0\.0\.3\n\s*2 10\.0\.0\.9\n?$'
+
+[[step]]
+kind = "do"
+prompt = "The HTTP status code is the 8th space-separated field of `access.log`. Print each distinct status code once, sorted."
+hint = "Same idea: `cut` the field, then sort out duplicates."
+answer = "cut -d' ' -f8 access.log | sort -u"
+explain = "`awk '{print $8}'` is the other common way to grab a field, and it copes with runs of spaces where `cut` doesn't."
+[[step.check]]
+type = "output_regex"
+pattern = '^200\n404\n500\n?$'

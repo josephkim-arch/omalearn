@@ -1,0 +1,106 @@
+id = "perms-03-users"
+title = "Users, groups and sudo"
+level = "intermediate"
+summary = "whoami, id, groups, sudo, sudoedit, chown, usermod"
+intro = """
+Every process runs as a user, and every user belongs to groups. Root (uid 0) can do anything; `sudo` runs a single command as root after asking for your password.
+
+```bash
+whoami                         # your user name
+id                             # uid, primary group, all groups
+sudo pacman -S htop            # one command as root
+sudo chown -R alice:www site   # change owner and group
+```
+
+On Arch, members of the `wheel` group are allowed to use sudo.
+"""
+
+[[cmd]]
+name = "whoami / id / groups"
+usage = "whoami · id [USER] · groups [USER]"
+desc = "Show your user name; your uid, gid and groups; or just the group names."
+example = "id"
+
+[[cmd]]
+name = "sudo"
+usage = "sudo COMMAND · sudoedit FILE"
+desc = "Run COMMAND as root. sudoedit edits a root-owned file in your own editor as yourself, then copies it back."
+example = "sudoedit /etc/hosts"
+
+[[cmd]]
+name = "chown"
+usage = "chown [-R] USER[:GROUP] PATH..."
+desc = "Change owner (and group). USER: with a trailing colon also sets the user's login group. Needs root."
+example = "sudo chown -R $USER: ~/projects"
+
+[[cmd]]
+name = "usermod -aG"
+usage = "sudo usermod -aG GROUP USER"
+desc = "Add USER to an extra group. -a appends; without it -G replaces the group list. Log out and in to apply."
+example = "sudo usermod -aG docker $USER"
+
+[[step]]
+kind = "explore"
+prompt = "See who you are on this computer and which groups you're in."
+command = "id"
+explain = "`uid` is your user number, `gid` your primary group. `wheel` in the list means you can use sudo. Group changes only show up in new login sessions."
+
+[[step]]
+kind = "quiz"
+prompt = "By Arch convention, members of which group are allowed to run sudo?"
+choices = [
+  "sudo",
+  "admin",
+  "root",
+  "wheel",
+]
+correct = 3
+explain = "The sudoers rule `%wheel ALL=(ALL:ALL) ALL` grants it. Debian and Ubuntu use a group called `sudo` instead."
+
+[[step]]
+kind = "type"
+prompt = "Edit `/etc/hosts` as root, the safe way: your editor runs as you on a temporary copy, and only the save is done as root."
+answer = "sudoedit /etc/hosts"
+accept = ['^(sudoedit|sudo -e) /etc/hosts$']
+explain = "`sudo nvim /etc/hosts` also works, but runs the whole editor and its plugins as root. sudoedit uses `$SUDO_EDITOR`, `$VISUAL` or `$EDITOR`."
+
+[[step]]
+kind = "type"
+prompt = "Make user `alice` and group `www` the owners of the `site` directory and everything inside it."
+answer = "sudo chown -R alice:www site"
+accept = ['^sudo chown (-R|--recursive) alice:www site/?$']
+explain = "Giving files away needs root, even if you own them. `chgrp` changes only the group."
+
+[[step]]
+kind = "quiz"
+prompt = "You copied files with sudo and now they're owned by root in your home. What does `sudo chown -R $USER: stuff` do? (Note the trailing colon.)"
+choices = [
+  "Makes you the owner and leaves the group as root",
+  "Makes you the owner and sets the group to your login group",
+  "Removes the group from the files",
+  "It's a syntax error",
+]
+correct = 1
+explain = "From `man chown`: if a colon but no group follows the user name, the group becomes that user's login group."
+
+[[step]]
+kind = "quiz"
+prompt = "Why is the `-a` in `sudo usermod -aG docker $USER` important?"
+choices = [
+  "It applies the change immediately",
+  "It adds the group if it doesn't exist",
+  "Without it, -G replaces all your extra groups, so you could lose wheel and sudo",
+  "It's only needed for system groups",
+]
+correct = 2
+explain = "`-a` means append. Forgetting it is a classic way to lock yourself out of sudo."
+
+[[step]]
+kind = "type"
+prompt = "Add your own user to the `docker` group. Use `$USER` for your name."
+answer = "sudo usermod -aG docker $USER"
+accept = [
+  '^sudo usermod (-aG|-a -G) docker (\$USER|\$\{USER\}|"\$USER")$',
+  '^sudo gpasswd -a (\$USER|\$\{USER\}|"\$USER") docker$',
+]
+explain = "Log out and back in (or reboot) for the new group to apply. `groups` then shows it."

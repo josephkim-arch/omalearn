@@ -1,0 +1,136 @@
+id = "text-02-grep"
+title = "Searching with grep"
+level = "beginner"
+summary = "grep -i -n -v -c -r -l -o -E"
+intro = """
+`grep PATTERN FILE` prints every line of FILE that contains PATTERN. Flags change what counts as a match and what gets printed.
+
+```bash
+grep ERROR app/server.log        # lines containing ERROR
+grep -in error app/server.log    # any case, with line numbers
+grep -rn TODO app/src            # search a whole directory
+```
+
+Quote patterns that contain spaces or special characters: `grep 'disk full' log`. Omarchy also ships `rg` (ripgrep), a faster recursive grep with similar flags.
+"""
+
+[[cmd]]
+name = "grep"
+usage = "grep [-i] [-n] [-v] [-c] PATTERN FILE..."
+desc = "Print matching lines; -i ignore case, -n line numbers, -v invert (non-matching), -c count matching lines."
+example = "grep -in error server.log"
+
+[[cmd]]
+name = "grep -r"
+usage = "grep -r [-l] PATTERN DIR"
+desc = "Search every file under DIR; -l prints only the names of matching files."
+example = "grep -rl database ~/projects"
+
+[[cmd]]
+name = "grep -E -o"
+usage = "grep -E [-o] 'REGEX' FILE"
+desc = "-E enables extended regex (| + ? {} without backslashes); -o prints only the matched part."
+example = "grep -oE '[0-9]+ ms' server.log"
+
+[[step]]
+kind = "do"
+prompt = "Show every line of `app/server.log` that contains `ERROR`."
+hint = "`grep PATTERN FILE`."
+answer = "grep ERROR app/server.log"
+explain = "grep is case-sensitive by default, so it skipped the lowercase `error` line."
+setup = [
+  "mkdir -p ~/app/src",
+  '''printf '%s\n' 'INFO  starting server on port 8080' 'INFO  connected to database' 'WARN  slow query took 2300 ms' 'ERROR failed to send mail to bob@example.com' 'INFO  user alice logged in' 'error timeout talking to payment api' 'INFO  password reset sent to carol@example.org' 'ERROR disk usage at 91%' 'WARN  cache miss rate high' 'INFO  shutting down' > ~/app/server.log''',
+  '''printf '%s\n' 'import util' '' '# TODO: read port from config' 'def main():' '    util.connect_database()' > ~/app/src/main.py''',
+  '''printf '%s\n' 'def connect_database():' '    pass  # TODO: retry on failure' > ~/app/src/util.py''',
+  '''printf '%s\n' '# app' 'A tiny web app. Needs a database.' > ~/app/README.md''',
+]
+[[step.check]]
+type = "output_contains"
+text = "disk usage at 91%"
+[[step.check]]
+type = "command_regex"
+pattern = '^grep '
+
+[[step]]
+kind = "do"
+prompt = "Search `app/server.log` for `error` in any case, and show line numbers."
+hint = "One flag ignores case, another numbers lines. They combine: `-in`."
+answer = "grep -in error app/server.log"
+explain = "Line numbers help when you open the file in an editor next: `nvim +6 app/server.log` jumps to line 6."
+[[step.check]]
+type = "output_contains"
+text = "6:error timeout"
+[[step.check]]
+type = "output_contains"
+text = "4:ERROR failed"
+
+[[step]]
+kind = "do"
+prompt = "Count the lines in `app/server.log` that are *not* INFO lines."
+hint = "One flag inverts the match, another counts instead of printing."
+answer = "grep -vc INFO app/server.log"
+explain = "`-v` is handy for filtering noise: `grep -v DEBUG log` hides debug lines."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^\s*5$'
+[[step.check]]
+type = "command_regex"
+pattern = 'grep .*-[a-zA-Z]*v'
+
+[[step]]
+kind = "quiz"
+prompt = "Which command prints the lines containing `WARN` or `ERROR`?"
+choices = [
+  "grep 'WARN|ERROR' app/server.log",
+  "grep WARN ERROR app/server.log",
+  "grep -E 'WARN|ERROR' app/server.log",
+  "grep -v 'WARN|ERROR' app/server.log",
+]
+correct = 2
+explain = "In grep's basic regex `|` is a literal character; `-E` (extended regex) makes it mean *or*. The second option searches for WARN in a file called ERROR."
+
+[[step]]
+kind = "do"
+prompt = "Find every `TODO` in all files under `app/src`, showing which file and line each is on."
+hint = "`-r` searches a directory recursively; add `-n` for line numbers."
+answer = "grep -rn TODO app/src"
+explain = "With more than one file, grep prefixes each match with its file name."
+[[step.check]]
+type = "output_contains"
+text = "app/src/main.py"
+[[step.check]]
+type = "output_contains"
+text = "app/src/util.py"
+[[step.check]]
+type = "command_regex"
+pattern = 'grep .*-[a-zA-Z]*[rR]'
+
+[[step]]
+kind = "do"
+prompt = "List only the *names* of files under `app` that mention `database`."
+hint = "Recursive, plus the flag that prints file names (*list*) instead of lines."
+answer = "grep -rl database app"
+explain = "`-l` stops at the first match in each file, so it's fast on big trees. `-L` lists files that *don't* match."
+[[step.check]]
+type = "output_contains"
+text = "app/README.md"
+[[step.check]]
+type = "output_contains"
+text = "app/src/main.py"
+[[step.check]]
+type = "command_regex"
+pattern = 'grep .*-[a-zA-Z]*l'
+
+[[step]]
+kind = "do"
+prompt = "Print just the email addresses in `app/server.log`, one per line, nothing else."
+hint = "`-o` prints only the matching part. With `-E`, `[a-z]+` means one or more letters: try `'[a-z]+@[a-z.]+'`."
+answer = "grep -oE '[a-z]+@[a-z.]+' app/server.log"
+explain = "`-o` turns grep into an extractor. Real email regexes are messier, but this pattern is enough for logs you know."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^bob@example\.com$'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^carol@example\.org$'

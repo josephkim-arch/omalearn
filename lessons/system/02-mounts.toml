@@ -1,0 +1,90 @@
+id = "system-02-mounts"
+title = "Disks, partitions and mounts"
+level = "beginner"
+summary = "lsblk, lsblk -f, findmnt, btrfs subvolumes"
+intro = """
+A **block device** is a disk or a piece of one: a partition, an encrypted volume, swap. A **filesystem** on it becomes visible when it is **mounted** on a directory such as `/` or `/boot`.
+
+```bash
+lsblk         # the device tree: disks, partitions, what's inside
+lsblk -f      # plus filesystem types, UUIDs, free space
+findmnt       # which filesystem is mounted where
+```
+
+Both are read-only and need no root.
+"""
+
+[[cmd]]
+name = "lsblk"
+usage = "lsblk [-f] [-o COL,...]"
+desc = "Tree of block devices; -f adds filesystem type, label, UUID and free space; -o picks columns."
+example = "lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS"
+
+[[cmd]]
+name = "findmnt"
+usage = "findmnt [--real] [-t TYPE] [-T PATH]"
+desc = "Tree of mounted filesystems; --real hides virtual ones, -t filters by type, -T shows the mount holding PATH."
+example = "findmnt -T ~/Downloads"
+
+[[step]]
+kind = "explore"
+prompt = "List the block devices in your computer."
+command = "lsblk"
+explain = "TYPE `disk` is a whole drive, `part` a partition, `crypt` an unlocked encrypted volume. `zram0` with `[SWAP]` is compressed swap kept in RAM. A device mounted in several places lists every mount point."
+
+[[step]]
+kind = "quiz"
+prompt = "What is `nvme0n1p2`?"
+choices = [
+  "The second NVMe drive",
+  "Partition 2 on the first NVMe drive",
+  "Namespace 2 of drive 0",
+  "A backup copy of nvme0n1",
+]
+correct = 1
+explain = "`nvme0n1` is NVMe controller 0, namespace 1: the first NVMe drive. `p2` is partition 2. SATA and USB drives are named `sda`, `sdb`, … with partitions `sda1`, `sda2`."
+
+[[step]]
+kind = "explore"
+prompt = "Show the same devices with their filesystem types and free space."
+command = "lsblk -f"
+explain = "`vfat` is the small boot partition the firmware reads. `crypto_LUKS` is an encrypted container: the device inside it, often called `root`, holds the real filesystem, usually `btrfs` on Omarchy. The UUID is how `/etc/fstab` finds each filesystem."
+
+[[step]]
+kind = "explore"
+prompt = "Show which real (on-disk) filesystems are mounted where."
+command = "findmnt --real"
+explain = "SOURCE `/dev/mapper/root[/@home]` means the btrfs subvolume `@home` of that device is mounted on `/home`. Plain `findmnt` also lists dozens of virtual filesystems like `proc` and `sysfs`."
+
+[[step]]
+kind = "quiz"
+prompt = "On Omarchy, `/`, `/home` and `/var/log` come from `/dev/mapper/root[/@]`, `[/@home]` and `[/@log]`. What are `@`, `@home` and `@log`?"
+choices = [
+  "Three partitions of equal size",
+  "btrfs subvolumes: separate trees in one filesystem, sharing its free space",
+  "Symlinks to folders on the boot partition",
+  "Backups created by the installer",
+]
+correct = 1
+explain = "Subvolumes can be snapshotted separately. Omarchy's snapper config `root` snapshots only `/` (`@`), so rolling the system back leaves your files in `/home` and the logs alone. They share one pool of space, which is why `df` shows them with identical numbers."
+
+[[step]]
+kind = "do"
+prompt = "Find out which mount your practice home directory belongs to, using `findmnt`."
+hint = "`findmnt -T PATH` (*target*) shows the mount that holds PATH."
+answer = "findmnt -T ~"
+explain = "In the sandbox your home is a separate mount at `/home/learner`. On your real system `findmnt -T ~` shows `/home` and its subvolume."
+[[step.check]]
+type = "output_contains"
+text = "/home/learner"
+[[step.check]]
+type = "command_regex"
+pattern = '^findmnt '
+
+[[step]]
+kind = "type"
+prompt = "Challenge: list the block devices showing only these columns, in this order: name, size, filesystem type, mount points."
+hint = "`lsblk -o` takes a comma-separated list of column names. `lsblk --list-columns` shows them all."
+answer = "lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS"
+accept = ['''^lsblk (-o ?|--output[ =])(?i:name,size,fstype,mountpoints?|"name,size,fstype,mountpoints?"|'name,size,fstype,mountpoints?')$''']
+explain = "`MOUNTPOINTS` lists every place a device is mounted; `MOUNTPOINT` only one of them. Useful for spotting which partition a USB stick got before you copy files to it."

@@ -1,0 +1,15 @@
+w 1.5
+k c
+w 2.0
+k Enter
+w 1.6
+t 'sl'
+w 0.3; k Enter; w 9
+t 'cmatrix'
+w 0.3; k Enter; w 6
+t 'fireworks'
+w 0.3; k Enter; w 6
+t 'aquarium'
+w 0.3; k Enter; w 7
+t 'cowsay hello'
+w 0.3; k Enter; w 4

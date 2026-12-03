@@ -1,0 +1,105 @@
+id = "omarchy-04-config-files"
+title = "Where Omarchy keeps its settings"
+level = "intermediate"
+summary = "~/.config/hypr, ~/.config/omarchy, ~/.local/state/omarchy, /usr/share/omarchy, refresh"
+intro = """
+Omarchy splits configuration into layers, so updates can improve the defaults
+without overwriting your changes:
+
+- `/usr/share/omarchy/` the package's defaults. Read it, never edit it.
+- `~/.config/hypr/*.lua` your Hyprland overrides: `bindings.lua`,
+  `monitors.lua`, `input.lua`, `looknfeel.lua`, `autostart.lua`.
+- `~/.config/omarchy/` your themes, backgrounds, hooks and shell settings.
+- `~/.local/state/omarchy/current/` generated state, like the active theme.
+"""
+
+[[cmd]]
+name = "omarchy menu keybindings"
+usage = "omarchy menu keybindings [--print]"
+desc = "Show every Hyprland keybinding with its description; --print writes them to the terminal."
+example = "omarchy menu keybindings --print"
+
+[[cmd]]
+name = "omarchy refresh"
+usage = "omarchy refresh hyprland|config PATH|..."
+desc = "Reset a config to the Omarchy default, saving your version as a .bak.<timestamp> file."
+example = "omarchy refresh config hypr/bindings.lua"
+
+[[step]]
+kind = "quiz"
+prompt = "You want Super + Shift + R to open a program. Which file do you edit?"
+choices = [
+  "`~/.config/hypr/bindings.lua`",
+  "`/usr/share/omarchy/default/hypr/bindings.lua`",
+  "`~/.local/state/omarchy/current/bindings.lua`",
+  "`/etc/hypr/hyprland.conf`",
+]
+correct = 0
+explain = "Your files in `~/.config/hypr/` load after Omarchy's defaults, so they win. Files under `/usr/share` belong to the package and are replaced on every update. Current Omarchy configures Hyprland in Lua, not `.conf`."
+
+[[step]]
+kind = "explore"
+prompt = "Print every keybinding with its description. This is the same list Super + K shows."
+command = "omarchy menu keybindings --print"
+explain = "Read this before picking a new shortcut, so you don't clash with an existing one."
+
+[[step]]
+kind = "explore"
+prompt = "Find out where a shipped theme lives on disk."
+command = "omarchy theme dir Catppuccin"
+explain = "Shipped themes live under `/usr/share/omarchy/themes/`. A copy in `~/.config/omarchy/themes/` with the same name takes precedence, which is how you customise one."
+
+[[step]]
+kind = "quiz"
+prompt = "You tweak a color in `~/.local/state/omarchy/current/theme/alacritty.toml`. What happens at the next theme change?"
+choices = [
+  "Your change is overwritten: that folder is regenerated from the selected theme.",
+  "Your change is copied into the new theme.",
+  "Omarchy refuses to switch themes.",
+  "Nothing, the folder is only read at boot.",
+]
+correct = 0
+explain = "`~/.local/state` holds generated state. To change a theme for good, put your own theme in `~/.config/omarchy/themes/<name>/`."
+
+[[step]]
+kind = "do"
+prompt = "A copy of `~/.config/hypr/bindings.lua` is in your sandbox. Print the commented example binding it contains, so you can see the syntax."
+hint = "Search the file for `o.bind`."
+answer = "grep o.bind ~/.config/hypr/bindings.lua"
+setup = ["""mkdir -p ~/.config/hypr && cat > ~/.config/hypr/bindings.lua <<'LUA'
+-- Keep only your personal keybinding overrides here.
+
+-- See current bindings and descriptions:
+--   omarchy menu keybindings --print
+
+-- Add a new binding: keys, description, command.
+-- o.bind("SUPER + SHIFT + E", "SSH", "alacritty -e ssh your-server")
+
+-- Disable a default binding without replacing it.
+-- hl.unbind("SUPER + SHIFT + B")
+LUA"""]
+explain = "`o.bind(KEYS, DESCRIPTION, COMMAND)` is Omarchy's helper. The description is what Super + K shows."
+[[step.check]]
+type = "command_regex"
+pattern = 'bindings\.lua'
+[[step.check]]
+type = "output_contains"
+text = "o.bind(\"SUPER + SHIFT + E\""
+
+[[step]]
+kind = "do"
+prompt = """
+Challenge: append a real binding to `~/.config/hypr/bindings.lua`: **SUPER + SHIFT + R**,
+description `Activity monitor`, running the command `omarchy launch tui btop`.
+"""
+hint = "`echo '...' >> ~/.config/hypr/bindings.lua`. Single quotes outside, double quotes inside the Lua."
+answer = """echo 'o.bind("SUPER + SHIFT + R", "Activity monitor", "omarchy launch tui btop")' >> ~/.config/hypr/bindings.lua"""
+explain = "`>>` appends; a single `>` would have wiped the file. On your real desktop the binding works after `hyprctl reload`. `omarchy refresh config hypr/bindings.lua` resets the file and keeps your version as a `.bak` copy."
+[[step.check]]
+type = "file_regex"
+path = ".config/hypr/bindings.lua"
+pattern = '''(?m)^\s*o\.bind\(\s*["']SUPER \+ SHIFT \+ R["']\s*,\s*["']Activity monitor["']\s*,\s*["']omarchy launch tui btop["']\s*\)'''
+[[step.check]]
+type = "file_contains"
+path = ".config/hypr/bindings.lua"
+text = "Keep only your personal keybinding overrides"

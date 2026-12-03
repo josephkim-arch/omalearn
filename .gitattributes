@@ -1,0 +1,2 @@
+# raw terminal captures: replay slices them by byte offset, never convert line endings
+video/footage/raw/*.raw binary

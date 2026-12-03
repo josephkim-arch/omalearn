@@ -1,0 +1,87 @@
+id = "systemd-04-journalctl"
+title = "Reading logs with journalctl"
+level = "intermediate"
+summary = "journalctl -u, -b, -p, -f, -n, --since, --user"
+intro = """
+Every message from the kernel and every unit goes into one journal.
+`journalctl` reads it; you narrow it down with filters you can combine:
+
+- `-u UNIT` one unit
+- `-b` this boot (`-b -1` the previous one)
+- `-p err` errors and worse
+- `--since "1 hour ago"` a time window
+- `-n 20` the last 20 lines, `-f` follow new lines live
+
+```bash
+journalctl -b -p err --no-pager
+```
+"""
+
+[[cmd]]
+name = "journalctl"
+usage = "journalctl [--user] [-u UNIT] [-b [N]] [-p LEVEL] [--since TIME] [-n N] [-f] [--no-pager]"
+desc = "Read the systemd journal, filtered by unit, boot, priority and time."
+example = "journalctl -u NetworkManager --since today --no-pager"
+
+[[step]]
+kind = "explore"
+prompt = "Show the last 20 error messages from the current boot."
+command = "journalctl -b -p err -n 20 --no-pager"
+explain = "A few errors are normal: firmware and drivers complain about things that don't matter. Look for messages from the program that is misbehaving."
+
+[[step]]
+kind = "quiz"
+prompt = "What does `-p err` include?"
+choices = [
+  "Only messages with priority exactly `err`.",
+  "`err` and everything more severe: `crit`, `alert`, `emerg`.",
+  "`err` and everything less severe, such as `warning`.",
+  "Only messages containing the word *err*.",
+]
+correct = 1
+explain = "`-p` sets a threshold. From most to least severe: emerg, alert, crit, err, warning, notice, info, debug. Use `-p warning` for a wider net."
+
+[[step]]
+kind = "type"
+prompt = "Wi-Fi keeps dropping. Show the logs of the NetworkManager service."
+hint = "The flag for *unit*."
+answer = "journalctl -u NetworkManager"
+accept = ['^journalctl -u ?NetworkManager(\.service)?( --no-pager)?$', '^journalctl --unit[ =]NetworkManager(\.service)?( --no-pager)?$', '^journalctl --no-pager -u ?NetworkManager(\.service)?$']
+explain = "`-u` filters by unit. Unit names are case-sensitive: `networkmanager` matches nothing."
+
+[[step]]
+kind = "explore"
+prompt = "Show the 15 most recent lines in the journal, from any source."
+command = "journalctl -b -n 15 --no-pager"
+explain = "Each line has a timestamp, the host name, the program and its PID, then the message."
+
+[[step]]
+kind = "type"
+prompt = "Watch new log lines from the Bluetooth service as they arrive, while you try to pair a device."
+hint = "*Follow*, like `tail -f`, combined with the unit filter."
+answer = "journalctl -fu bluetooth"
+accept = ['^journalctl -fu ?bluetooth(\.service)?$', '^journalctl -f -u ?bluetooth(\.service)?$', '^journalctl -u ?bluetooth(\.service)? -f$', '^journalctl (--follow -u ?bluetooth(\.service)?|-u ?bluetooth(\.service)? --follow)$']
+explain = "`-f` keeps the command running and prints new lines as they arrive. Press Ctrl+C to stop."
+
+[[step]]
+kind = "type"
+prompt = "Show everything logged in the last hour."
+hint = "`--since` takes a time; quote it when it has spaces."
+answer = "journalctl --since \"1 hour ago\""
+accept = ['''^journalctl --since[ =]("1 hour ago"|'1 hour ago'|"1h ago"|'1h ago'|-1h|"-1h")( --no-pager)?$''']
+explain = "`--since` and `--until` accept `today`, `yesterday`, `\"2026-12-01 09:00\"`, `\"1 hour ago\"` or `-1h`."
+
+[[step]]
+kind = "quiz"
+prompt = "Your laptop froze and you rebooted. Which option shows the logs of the boot that froze?"
+choices = ["`-b`", "`-b -1`", "`-b 0`", "`--since boot`"]
+correct = 1
+explain = "`-b` alone (or `-b 0`) is the current boot. `-b -1` is the previous one, `-b -2` the one before. `journalctl --list-boots` lists them all."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: show only error-level (and worse) messages from the previous boot."
+hint = "Combine the boot offset with the priority filter."
+answer = "journalctl -b -1 -p err"
+accept = ['^journalctl (-b -1 -p ?err|-p ?err -b -1)( --no-pager)?$', '^journalctl (-b -1 --priority[ =]err|--priority[ =]err -b -1)( --no-pager)?$', '^journalctl --boot[ =]-1 -p ?err( --no-pager)?$']
+explain = "The end of this output often shows the last thing that went wrong before a freeze or crash."

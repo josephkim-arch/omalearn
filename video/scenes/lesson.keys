@@ -1,0 +1,15 @@
+w 2.0
+k c
+w 2.5
+k Enter
+w 1.6
+t 'ls /usr/bin | wc -l'
+w 0.35; k Enter; w 2.6; k Enter; w 1.4
+t 'ls -S logs | head -n 3'
+w 0.35; k Enter; w 2.6; k Enter; w 2.0
+k 3
+w 2.6; k Enter; w 1.6
+t "cut -d' ' -f1 access.log | sort | uniq -c | sort -rn"
+w 0.4; k Enter; w 5.0; k Enter; w 1.4
+t "cut -d' ' -f8 access.log | sort -u"
+w 0.4; k Enter; w 3.0; k Enter; w 8.0

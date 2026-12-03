@@ -1,0 +1,127 @@
+id = "sedawk-03-awk"
+title = "awk: columns that think"
+level = "intermediate"
+summary = "awk -F, $1 $NF, print, conditions, BEGIN/END, sums"
+intro = """
+awk reads a file line by line, splits each line into fields `$1`, `$2`, … (`$0` is the whole line, `$NF` the last field) and runs `pattern { action }` rules on it.
+
+```bash
+awk '{print $1}' procs.txt                     # first column
+awk '$3 > 2 {print $5}' procs.txt              # only lines where column 3 > 2
+awk -F, 'NR > 1 {s += $4} END {print s}' sales.csv   # sum a CSV column
+```
+
+By default fields are split on runs of spaces and tabs; `-F,` splits on commas. Always single-quote awk programs so the shell leaves `$1` alone.
+"""
+
+[[cmd]]
+name = "awk print"
+usage = "awk '{print $N, $M}' FILE"
+desc = "Print fields; a comma in print puts a space between them. $0 is the line, $NF the last field, NR the line number."
+example = "awk '{print $NF}' procs.txt"
+
+[[cmd]]
+name = "awk -F"
+usage = "awk -F SEP 'PROGRAM' FILE"
+desc = "Split fields on SEP instead of whitespace."
+example = "awk -F: '{print $1}' /etc/passwd"
+
+[[cmd]]
+name = "awk patterns"
+usage = "awk 'CONDITION {ACTION}' FILE"
+desc = "Run ACTION only on lines where CONDITION is true: $3 > 2, $2 == \"north\", /regex/, NR > 1. No action means print the line."
+example = "awk -F, '$2 == \"north\"' sales.csv"
+
+[[cmd]]
+name = "awk BEGIN/END"
+usage = "awk 'BEGIN {...} {...} END {...}' FILE"
+desc = "BEGIN runs before the first line, END after the last. Variables start at 0, so END can print totals."
+example = "awk -F, 'NR > 1 {s += $4} END {print s}' sales.csv"
+
+[[step]]
+kind = "do"
+prompt = "`procs.txt` is a snapshot of running processes. Print just the last column of every line."
+hint = "`$NF` is the last field, whatever the number of fields. Wrap the program in single quotes: `'{print ...}'`."
+answer = "awk '{print $NF}' procs.txt"
+explain = "`NF` is the number of fields on the line, so `$NF` is the last one and `$(NF-1)` the one before it."
+setup = [
+  '''printf '%s\n' 'USER   PID  %CPU  %MEM COMMAND' 'jk     812  0.5   1.2  waybar' 'jk     901  12.0  8.4  chromium' 'root   1    0.0   0.1  systemd' 'jk     1204 3.1   2.0  alacritty' 'root   433  0.2   0.3  NetworkManager' > ~/procs.txt''',
+  '''printf '%s\n' date,region,product,units,price 2026-11-01,north,widget,4,2.50 2026-11-01,south,gadget,1,12.00 2026-11-02,north,gadget,2,12.00 2026-11-02,east,widget,10,2.50 2026-11-03,south,widget,3,2.50 2026-11-03,east,gizmo,1,40.00 > ~/sales.csv''',
+]
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^chromium$'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^NetworkManager$'
+[[step.check]]
+type = "command_regex"
+pattern = '\bawk '
+
+[[step]]
+kind = "do"
+prompt = "Print each process's command followed by its PID (the 2nd column), like `waybar 812`."
+hint = "`print` takes several fields separated by commas, in any order."
+answer = "awk '{print $5, $2}' procs.txt"
+explain = "The comma puts a space between fields. Without it, `print $5 $2` glues them together: `waybar812`."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^waybar 812$'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^NetworkManager 433$'
+
+[[step]]
+kind = "quiz"
+prompt = "Why does `cut -d' ' -f2 procs.txt` print only empty lines, while `awk '{print $2}' procs.txt` prints the PIDs?"
+choices = [
+  "cut counts fields from 0",
+  "cut treats every single space as a separator, so runs of spaces make empty fields; awk splits on runs of whitespace",
+  "cut can't read files with a header line",
+  "awk ignores the first line",
+]
+correct = 1
+explain = "For `jk     812`, cut sees `jk`, then empty fields between the spaces. awk's default splitting skips runs of blanks, which is why it's the tool for `ps`, `df` or `ls -l` style output."
+
+[[step]]
+kind = "do"
+prompt = "Print the command of every process using more than 2 % CPU (the 3rd column)."
+hint = "Put a condition before the action: `'$3 > 2 {print ...}'`."
+answer = "awk '$3 > 2 {print $5}' procs.txt"
+explain = "The header's `%CPU` isn't a number, so awk compared it as text and it happened not to match. `NR > 1 && $3 > 2` skips the header on purpose."
+[[step.check]]
+type = "output_regex"
+pattern = '^chromium\nalacritty\n?$'
+
+[[step]]
+kind = "do"
+prompt = "`sales.csv` is comma-separated. Print the total number of units sold (the 4th column), skipping the header."
+hint = "`-F,` splits on commas. Add each line's `$4` to a variable when `NR > 1`, then print it in an `END` block."
+answer = "awk -F, 'NR > 1 {sum += $4} END {print sum}' sales.csv"
+explain = "awk variables need no declaration and start at 0. `END` runs once after the last line: the place for totals and averages (`sum / (NR - 1)`)."
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*21\s*$'
+[[step.check]]
+type = "command_regex"
+pattern = '\bawk '
+
+[[step]]
+kind = "do"
+prompt = "For the `north` region only, print each sale's product and revenue (units × price). Start the output with a header line `product revenue`."
+hint = "A `BEGIN {...}` block runs before any input: print the header there. Then a condition comparing the region field with `\"north\"` (strings in double quotes), and an action that prints the product and units times price (`*` multiplies)."
+answer = "awk -F, 'BEGIN {print \"product revenue\"} $2 == \"north\" {print $3, $4 * $5}' sales.csv"
+explain = "Strings in awk use double quotes, which is one more reason to wrap the whole program in single quotes."
+[[step.check]]
+type = "output_regex"
+pattern = '^product revenue\nwidget 10\ngadget 24\n?$'
+
+[[step]]
+kind = "do"
+prompt = "Challenge: print the total units sold per region, one `region total` line each, sorted by region name."
+hint = "Sum the units into an array keyed by the region field, then print every entry in `END` with `for (key in array)`. That loop's order isn't guaranteed: pipe into `sort`."
+answer = "awk -F, 'NR > 1 {u[$2] += $4} END {for (r in u) print r, u[r]}' sales.csv | sort"
+explain = "Arrays keyed by a field are awk's *group by*. The same shape counts requests per IP or sums bytes per status code."
+[[step.check]]
+type = "output_regex"
+pattern = '^east 11\nnorth 6\nsouth 4\n?$'

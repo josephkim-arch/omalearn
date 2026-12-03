@@ -1,0 +1,98 @@
+id = "pacman-02-install-remove"
+title = "Search, install, update, remove"
+level = "beginner"
+summary = "pacman -Ss, -Si, -S, -Syu, -Rns"
+intro = """
+`-S` talks to the repositories: search them, read about a package, install it.
+`-R` removes. Anything that changes the system needs `sudo`.
+
+Arch is a rolling release: there are no version upgrades, only a steady stream
+of package updates. Update the whole system with one command, and update
+before you install.
+
+```bash
+sudo pacman -Syu          # refresh databases, upgrade everything
+sudo pacman -S htop       # install a package
+```
+
+On Omarchy, update with `omarchy update` instead: a pacman hook aborts a
+direct `-Syu` upgrade and points you there.
+"""
+
+[[cmd]]
+name = "pacman -S"
+usage = "sudo pacman -S PKG... · pacman -Ss REGEX · pacman -Si PKG"
+desc = "Install packages; -s searches the repositories, -i shows details of a repository package."
+example = "pacman -Ss '^ripgrep$'"
+
+[[cmd]]
+name = "pacman -Syu"
+usage = "sudo pacman -Syu"
+desc = "Refresh the package databases (-y) and upgrade every installed package (-u). On Omarchy a pacman hook aborts this; omarchy update runs it for you."
+example = "sudo pacman -Syu"
+
+[[cmd]]
+name = "pacman -Rns"
+usage = "sudo pacman -Rns PKG..."
+desc = "Remove packages with their no-longer-needed dependencies (-s) and their saved config files (-n)."
+example = "sudo pacman -Rns htop"
+
+[[step]]
+kind = "explore"
+prompt = "Search the repositories for a package named exactly `ripgrep`. The search term is a regex, so `^` and `$` pin it to the whole name."
+command = "pacman -Ss ^ripgrep$"
+explain = "`-Ss` searches names and descriptions in the repositories. Each hit shows `repo/name version`, and `[installed]` if you already have it."
+
+[[step]]
+kind = "explore"
+prompt = "Read the repository details for `ripgrep` before installing it."
+command = "pacman -Si ripgrep"
+explain = "`-Si` reads the *repository* entry, so it works for packages you have not installed. `-Qi` reads the installed copy."
+
+[[step]]
+kind = "type"
+prompt = "Install the package `htop`."
+hint = "Installing changes the system, so it needs root. The operation is *sync*."
+answer = "sudo pacman -S htop"
+accept = ['^sudo pacman -S htop$', '^sudo pacman -S --needed htop$', '^sudo pacman -S htop --needed$', '^sudo pacman --sync htop$']
+explain = "`sudo pacman -S htop` resolves dependencies, shows what it will install, and asks for confirmation. Add `--needed` to skip packages that are already up to date."
+
+[[step]]
+kind = "type"
+prompt = "On plain Arch, bring the whole system up to date with pacman: refresh the package lists and upgrade every package."
+hint = "*Sync*, plus the letters for *refresh* and *upgrade*."
+answer = "sudo pacman -Syu"
+accept = ['^sudo pacman -S(yu|uy)$', '^sudo pacman -Sy -u$', '^sudo pacman -Su -y$', '^sudo pacman -Syyu$']
+explain = "`-y` downloads fresh package databases, `-u` upgrades everything that has a newer version. On Omarchy a pacman hook aborts this upgrade (*Woah partner...*) and points you to `omarchy update`, which runs the same upgrade after taking a snapshot, then applies Omarchy migrations and updates AUR packages."
+
+[[step]]
+kind = "quiz"
+prompt = "Why should you never run `sudo pacman -Sy firefox` on Arch?"
+choices = [
+  "It installs firefox without its dependencies.",
+  "It refreshes the databases but installs one package against a system that was not upgraded, a partial upgrade that can break libraries.",
+  "`-y` answers yes to every prompt, which is dangerous.",
+  "It only works for AUR packages.",
+]
+correct = 1
+explain = "After `-y`, the new firefox may need newer libraries than your un-upgraded system has. Arch supports only full upgrades: upgrade everything first (`omarchy update` on Omarchy, `-Syu` on plain Arch), or use `-S firefox` without `-y`."
+
+[[step]]
+kind = "quiz"
+prompt = "What does `sudo pacman -Rns htop` do that `sudo pacman -R htop` does not?"
+choices = [
+  "Removes dependencies that nothing else needs (-s) and skips saving `.pacsave` backups of edited config files (-n).",
+  "Removes every package that depends on htop.",
+  "Asks for confirmation before removing.",
+  "Removes the package from the cache too.",
+]
+correct = 0
+explain = "`-s` (recursive) takes along dependencies nothing else uses. `-n` (nosave) deletes the package's config files in `/etc` instead of keeping `.pacsave` copies. Files in your home directory are never touched."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: remove `htop` along with the dependencies it pulled in and its config files."
+hint = "Remove, plus *recursive* and *nosave*."
+answer = "sudo pacman -Rns htop"
+accept = ['^sudo pacman -R(ns|sn) htop$', '^sudo pacman -R -n -s htop$', '^sudo pacman -R -s -n htop$']
+explain = "`-Rns` is the clean way to uninstall. If pacman refuses because another package needs htop, it tells you which one."

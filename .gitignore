@@ -1,0 +1,12 @@
+# build output (install.sh builds to ~/.local/bin)
+/omalearn
+/dist/
+*.test
+
+# local only
+/docs/swarm/
+/video/node_modules/
+/video/tools/ref/
+/video/footage/raw/preview.*
+*.mp4
+/omalearn.svg

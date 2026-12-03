@@ -1,0 +1,138 @@
+id = "text-01-viewing"
+title = "Looking inside files"
+level = "beginner"
+summary = "cat, less, head, tail, wc"
+intro = """
+Most Linux config and logs are plain text, so a few viewers go a long way.
+
+`cat` dumps a whole file. `less` lets you scroll and search a long one. `head` and `tail` show the start or end, and `tail -f` follows a file as it grows. `wc` counts lines, words and bytes.
+
+```bash
+head -n 5 server.log
+tail -n 20 server.log
+wc -l server.log
+```
+"""
+
+[[cmd]]
+name = "cat"
+usage = "cat [-n] FILE..."
+desc = "Print files to the screen; -n numbers the lines. Also joins (concatenates) several files."
+example = "cat shopping.txt"
+
+[[cmd]]
+name = "less"
+usage = "less FILE"
+desc = "Scroll through a file. Space/b page, /word search, n next, G end, q quit."
+example = "less /etc/pacman.conf"
+
+[[cmd]]
+name = "head"
+usage = "head [-n N] FILE"
+desc = "Print the first N lines (default 10)."
+example = "head -n 5 server.log"
+
+[[cmd]]
+name = "tail"
+usage = "tail [-n N] [-f] FILE"
+desc = "Print the last N lines (default 10); -f keeps printing new lines as they're written; -n +N starts at line N."
+example = "tail -f server.log"
+
+[[cmd]]
+name = "wc"
+usage = "wc [-l] [-w] [-c] FILE..."
+desc = "Count lines (-l), words (-w) or bytes (-c)."
+example = "wc -l server.log"
+
+[[step]]
+kind = "do"
+prompt = "Print the whole of `shopping.txt` to the screen."
+hint = "The shortest viewer: it con*cat*enates files to the screen."
+answer = "cat shopping.txt"
+explain = "`cat` is fine for short files. For anything longer than a screen, use `less`."
+setup = [
+  "printf '%s\\n' milk eggs bread coffee > ~/shopping.txt",
+  "for i in $(seq 1 40); do printf '2026-12-01 10:%02d:00 INFO request %d handled\\n' $i $i; done > ~/server.log",
+  "echo '2026-12-01 10:41:00 ERROR disk full' >> ~/server.log",
+]
+[[step.check]]
+type = "output_contains"
+text = "coffee"
+[[step.check]]
+type = "command_regex"
+pattern = '^cat '
+
+[[step]]
+kind = "read"
+prompt = """
+`less FILE` opens a scrollable view. It doesn't run in this sandbox, so here are the keys:
+
+- `Space` / `b`: page down / up; arrow keys line by line
+- `g` / `G`: jump to the start / end
+- `/ERROR`: search forward; `n` / `N`: next / previous match
+- `F`: follow the file like `tail -f` (Ctrl+C to stop following)
+- `q`: quit
+
+`man` pages and `git log` use `less` too, so the same keys work there.
+"""
+
+[[step]]
+kind = "do"
+prompt = "Show only the first 5 lines of `server.log`."
+hint = "The opposite of `tail`. Set the count with `-n`."
+answer = "head -n 5 server.log"
+explain = "`head` without `-n` shows 10 lines."
+[[step.check]]
+type = "output_contains"
+text = "request 5 handled"
+[[step.check]]
+type = "command_regex"
+pattern = '^head '
+
+[[step]]
+kind = "do"
+prompt = "Show the last 3 lines of `server.log`."
+hint = "Like `head`, but from the other end."
+answer = "tail -n 3 server.log"
+explain = "Logs grow at the bottom, so `tail` is where problems show up first."
+[[step.check]]
+type = "output_contains"
+text = "ERROR disk full"
+[[step.check]]
+type = "command_regex"
+pattern = '^tail '
+
+[[step]]
+kind = "quiz"
+prompt = "A program is writing to `server.log` right now. Which command keeps printing new lines as they arrive?"
+choices = [
+  "tail -n 100 server.log",
+  "head -f server.log",
+  "tail -f server.log",
+  "cat -f server.log",
+]
+correct = 2
+explain = "`tail -f` (*follow*) waits for new lines until you press Ctrl+C. `journalctl -f` does the same for the system log."
+
+[[step]]
+kind = "do"
+prompt = "Count how many lines `server.log` has."
+hint = "*Word count* counts lines too, with one flag."
+answer = "wc -l server.log"
+explain = "`wc` with no flags prints lines, words and bytes."
+[[step.check]]
+type = "output_regex"
+pattern = '\b41\b'
+[[step.check]]
+type = "command_regex"
+pattern = '^wc '
+
+[[step]]
+kind = "do"
+prompt = "Print exactly lines 10 to 12 of `server.log`."
+hint = "Take the first 12 lines with `head`, then the last 3 of those with `tail`. The `|` symbol feeds one command's output into the next."
+answer = "head -n 12 server.log | tail -n 3"
+explain = "`|` is a pipe: more on it in the Pipes track. `sed -n '10,12p' server.log` does the same in one command."
+[[step.check]]
+type = "output_regex"
+pattern = '^\S+ 10:10:00 INFO request 10 handled\n\S+ 10:11:00 INFO request 11 handled\n\S+ 10:12:00 INFO request 12 handled\n?$'

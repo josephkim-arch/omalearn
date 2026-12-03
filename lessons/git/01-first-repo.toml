@@ -1,0 +1,176 @@
+id = "git-01-first-repo"
+title = "Your first repository"
+level = "beginner"
+summary = "git config, init, status, add, commit, log"
+intro = """
+Git records snapshots of a folder, called *commits*, so you can see what changed and go back. A folder with a `.git` directory inside is a *repository*.
+
+Saving a snapshot takes two moves: `git add` puts changes in the *staging area*, `git commit` records everything staged. `git status` tells you where every file stands.
+
+```bash
+git init
+git add notes.md
+git commit -m "Add notes"
+git log --oneline
+```
+
+The practice shell can't open an editor, so always give the commit message with `-m`.
+"""
+
+[[cmd]]
+name = "git config"
+usage = "git config --global KEY VALUE"
+desc = "Set an option for all your repositories, in ~/.config/git/config on Omarchy (~/.gitconfig in a fresh home); without --global, for the current repo only."
+example = "git config --global user.name \"Ada Lovelace\""
+
+[[cmd]]
+name = "git init"
+usage = "git init [DIR]"
+desc = "Turn the current (or given) directory into an empty git repository by creating .git inside it."
+example = "git init"
+
+[[cmd]]
+name = "git status"
+usage = "git status [-s]"
+desc = "Show which files are untracked, modified or staged, and which branch you are on; -s gives a short form."
+example = "git status -s"
+
+[[cmd]]
+name = "git add"
+usage = "git add PATH..."
+desc = "Stage changes in the given files so the next commit includes them; `git add .` stages everything below the current directory."
+example = "git add README.md"
+
+[[cmd]]
+name = "git commit"
+usage = "git commit -m MESSAGE"
+desc = "Record the staged changes as a new commit with the given message."
+example = "git commit -m \"Fix typo in README\""
+
+[[cmd]]
+name = "git log"
+usage = "git log [--oneline] [-n N]"
+desc = "List commits, newest first; --oneline shows a short hash and the subject only."
+example = "git log --oneline -n 5"
+
+[[step]]
+kind = "do"
+prompt = "Git stamps every commit with an author, and this machine doesn't know yours yet. Set your global name to `Learner` and your email to `learner@example.com`."
+hint = "Two `git config --global` commands, keys `user.name` and `user.email`. Join them with `&&`."
+answer = "git config --global user.name \"Learner\" && git config --global user.email \"learner@example.com\""
+explain = "In this fresh practice home both land in `~/.gitconfig`. On your Omarchy desktop `--global` writes `~/.config/git/config` instead: Omarchy creates that file, and git uses it when there is no `~/.gitconfig`. Newer git also accepts `git config set --global user.name \"Learner\"`; the man page lists the old one as deprecated, but it still works and is what git's own error messages print."
+[[step.check]]
+type = "file_regex"
+path = ".gitconfig"
+pattern = '(?m)^\s*name\s*=\s*\S'
+[[step.check]]
+type = "file_regex"
+path = ".gitconfig"
+pattern = '(?m)^\s*email\s*=\s*\S+@\S+'
+
+[[step]]
+kind = "do"
+prompt = "Without configuration, this git names the first branch `master` and prints a long hint about it. Make new repositories start on a branch called `main` instead."
+hint = "The option is `init.defaultBranch`."
+answer = "git config --global init.defaultBranch main"
+explain = "Git's hint says the default will change to `main` in Git 3.0. Setting it now silences the hint. An existing repo's branch can be renamed with `git branch -m main`."
+[[step.check]]
+type = "file_regex"
+path = ".gitconfig"
+pattern = '(?m)^\s*defaultBranch\s*=\s*main\s*$'
+
+[[step]]
+kind = "do"
+prompt = "The folder `notes` holds two files. Go into it and turn it into a git repository."
+hint = "`cd` into the folder, then `git init`."
+answer = "cd ~/notes && git init"
+explain = "Everything git knows about the project lives in `notes/.git`. Delete that folder and the history is gone, but your files stay."
+setup = [
+  "mkdir -p ~/notes",
+  "printf '# Todo\\n- learn git\\n' > ~/notes/todo.md",
+  "printf '# Ideas\\n- a tiny game\\n' > ~/notes/ideas.md",
+]
+[[step.check]]
+type = "path_exists"
+path = "notes/.git"
+dir = true
+[[step.check]]
+type = "cwd"
+path = "notes"
+
+[[step]]
+kind = "do"
+prompt = "Ask git how it sees the files in this new repository."
+hint = "Git, what's the *status*?"
+answer = "git status"
+explain = "*Untracked* means git sees the file but has never recorded it. Nothing gets committed until you stage it."
+[[step.check]]
+type = "command_regex"
+pattern = '^git status'
+[[step.check]]
+type = "output_contains"
+text = "Untracked files"
+
+[[step]]
+kind = "do"
+prompt = "Stage only `todo.md` for the first commit, then check the status again."
+hint = "`git add FILE`, then `git status`. Staged too much? `git status` prints the command that unstages a file."
+answer = "git add todo.md && git status"
+explain = "`todo.md` is under *Changes to be committed*, `ideas.md` is still untracked. Staging lets you choose exactly what goes into each commit. To unstage, `git status` suggests `git rm --cached FILE` while there are no commits yet, and `git restore --staged FILE` after that."
+[[step.check]]
+type = "command_regex"
+pattern = 'git status'
+[[step.check]]
+type = "output_regex"
+pattern = 'new file:\s+todo\.md'
+[[step.check]]
+type = "output_regex"
+pattern = 'Untracked files:[\s\S]*ideas\.md'
+[[step.check]]
+type = "file_contains"
+path = "notes/.git/index"
+text = "todo.md"
+
+[[step]]
+kind = "do"
+prompt = "Record the staged file as a commit with the message `Add todo list`."
+hint = "`git commit -m \"MESSAGE\"`"
+answer = "git commit -m \"Add todo list\""
+explain = "Git prints the branch, the short hash and the message: `[main (root-commit) 1a2b3c4] Add todo list`. *root-commit* means it's the first commit, with no parent."
+[[step.check]]
+type = "path_exists"
+path = "notes/.git/refs/heads/main"
+[[step.check]]
+type = "file_contains"
+path = "notes/.git/logs/HEAD"
+text = "commit (initial): "
+
+[[step]]
+kind = "quiz"
+prompt = "You edited three files but only one change is finished. Why does git have a staging step at all?"
+choices = [
+  "So you can pick which changes go into the next commit",
+  "Because commits are uploaded to a server and staging prepares the upload",
+  "Staging makes a backup copy in case the commit fails",
+  "Files must be staged once; after that git commits them automatically",
+]
+correct = 0
+explain = "`git commit` records only what is staged. Unfinished edits stay in your working tree for a later commit. `git commit -a` skips staging for already-tracked files."
+
+[[step]]
+kind = "do"
+prompt = "Challenge: `ideas.md` just got another idea. Commit it too, with any message, then show the history with one line per commit."
+hint = "`git add`, `git commit -m`, then `git log` with the flag for one line each."
+answer = "git add ideas.md && git commit -m \"Add ideas\" && git log --oneline"
+explain = "Newest first. The short hash is enough to name a commit in any git command, e.g. `git show 1a2b3c4`."
+setup = ["printf -- '- a theme switcher\\n' >> ~/notes/ideas.md"]
+[[step.check]]
+type = "command_regex"
+pattern = 'git log\b.*(--oneline|--pretty=oneline|--format=oneline)'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^[0-9a-f]{7,} .+\n[0-9a-f]{7,} .+$'
+[[step.check]]
+type = "file_contains"
+path = "notes/.git/index"
+text = "ideas.md"

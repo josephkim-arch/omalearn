@@ -1,0 +1,101 @@
+id = "systemd-02-control"
+title = "Start, stop, enable"
+level = "intermediate"
+summary = "systemctl start/stop/restart, enable/disable --now, cat, daemon-reload"
+intro = """
+Two separate questions control a service:
+
+- **now**: `start`, `stop`, `restart`
+- **at boot**: `enable`, `disable`
+
+`enable --now` does both at once. System services belong to root, so every
+change needs `sudo`.
+
+```bash
+sudo systemctl enable --now sshd   # start now and at every boot
+```
+"""
+
+[[cmd]]
+name = "systemctl start/stop/restart"
+usage = "sudo systemctl start|stop|restart UNIT"
+desc = "Change whether a unit runs right now."
+example = "sudo systemctl restart bluetooth"
+
+[[cmd]]
+name = "systemctl enable/disable"
+usage = "sudo systemctl enable|disable [--now] UNIT"
+desc = "Change whether a unit starts at boot; --now also starts or stops it immediately."
+example = "sudo systemctl disable --now sshd"
+
+[[cmd]]
+name = "systemctl daemon-reload"
+usage = "sudo systemctl daemon-reload"
+desc = "Make systemd re-read unit files after you create or edit one."
+example = "sudo systemctl daemon-reload"
+
+[[step]]
+kind = "type"
+prompt = "Your Bluetooth headphones stopped connecting. Restart the Bluetooth service."
+hint = "Stop and start in one verb. System services need root."
+answer = "sudo systemctl restart bluetooth"
+accept = ['^sudo systemctl restart bluetooth(\.service)?$']
+explain = "`restart` stops and starts the service. Omarchy wraps this as `omarchy restart bluetooth`, which also unblocks the radio first."
+
+[[step]]
+kind = "quiz"
+prompt = "You ran `sudo systemctl enable sshd`. Is the SSH server running now?"
+choices = [
+  "Yes, enable always starts the service.",
+  "No. enable only sets it to start at the next boot; start it too, or use `enable --now`.",
+  "Only after `daemon-reload`.",
+  "Only after you log out and back in.",
+]
+correct = 1
+explain = "`enable` creates the links that start the unit at boot and nothing more. `start` acts now. `enable --now` does both."
+
+[[step]]
+kind = "type"
+prompt = "Turn on the SSH server (`sshd`) so it runs now and after every reboot, in one command."
+hint = "`enable`, plus the flag that also starts it immediately."
+answer = "sudo systemctl enable --now sshd"
+accept = ['^sudo systemctl enable --now sshd(\.service)?$', '^sudo systemctl --now enable sshd(\.service)?$', '^sudo systemctl enable sshd(\.service)? --now$']
+explain = "On Omarchy, `omarchy remove security sshd` undoes this and also closes the firewall rule."
+
+[[step]]
+kind = "explore"
+prompt = "Read the unit file that defines the journal service."
+command = "systemctl cat systemd-journald --no-pager"
+explain = "The first comment line shows where the file lives. `[Unit]` describes it and its ordering, `[Service]` says what to run (`ExecStart=`), and `[Install]`, when present, says what `enable` hooks it into."
+
+[[step]]
+kind = "quiz"
+prompt = "You edited a unit file under `/etc/systemd/system/`. What must you run before restarting the service?"
+choices = [
+  "`sudo systemctl daemon-reload`",
+  "`sudo systemctl reload-all`",
+  "`sudo systemctl enable --force`",
+  "Nothing, systemd watches unit files.",
+]
+correct = 0
+explain = "systemd keeps unit files in memory. `daemon-reload` makes it read them again; systemctl warns you if it notices you forgot. For small changes, `sudo systemctl edit UNIT` writes an override and reloads for you."
+
+[[step]]
+kind = "quiz"
+prompt = "Which command stops a running service but leaves it enabled for the next boot?"
+choices = [
+  "`sudo systemctl disable sshd`",
+  "`sudo systemctl stop sshd`",
+  "`sudo systemctl disable --now sshd`",
+  "`sudo systemctl mask sshd`",
+]
+correct = 1
+explain = "`stop` only affects now. `disable` only affects boot. `disable --now` does both. `mask` blocks the unit from starting at all, even when another unit asks."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: turn the SSH server off now and keep it off after reboots, in one command."
+hint = "The opposite of `enable --now`."
+answer = "sudo systemctl disable --now sshd"
+accept = ['^sudo systemctl disable --now sshd(\.service)?$', '^sudo systemctl --now disable sshd(\.service)?$', '^sudo systemctl disable sshd(\.service)? --now$']
+explain = "`disable --now` removes the boot links and stops the service immediately."

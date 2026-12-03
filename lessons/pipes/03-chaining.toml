@@ -1,0 +1,128 @@
+id = "pipes-03-chaining"
+title = "Exit status and chaining"
+level = "beginner"
+summary = "$?, &&, ||, ;"
+intro = """
+Every command ends with an **exit status**: `0` means success, anything else means failure. `$?` holds the status of the last command.
+
+Chaining operators decide what runs next based on that status:
+
+```bash
+mkdir build && cd build        # cd only if mkdir succeeded
+ls config.ini || echo missing  # echo only if ls failed
+make; echo finished            # always run both
+```
+"""
+
+[[cmd]]
+name = "$?"
+usage = "echo $?"
+desc = "Exit status of the last command: 0 success, non-zero failure."
+example = "grep -q root /etc/passwd; echo $?"
+
+[[cmd]]
+name = "&&"
+usage = "CMD1 && CMD2"
+desc = "Run CMD2 only if CMD1 succeeded."
+example = "mkdir build && cd build"
+
+[[cmd]]
+name = "||"
+usage = "CMD1 || CMD2"
+desc = "Run CMD2 only if CMD1 failed."
+example = "ping -c1 example.com || echo offline"
+
+[[cmd]]
+name = ";"
+usage = "CMD1; CMD2"
+desc = "Run CMD1, then CMD2, regardless of success."
+example = "cd ~; ls"
+
+[[step]]
+kind = "read"
+prompt = """
+Programs choose their own non-zero codes. `ls` uses 2 for *no such file*, `grep` uses 1 for *no match* and 2 for real errors, and a command killed by a signal gives 128 + the signal number.
+
+In this sandbox each command line runs in a fresh shell, so `$?` must be read on the same line as the command it reports on.
+"""
+
+[[step]]
+kind = "do"
+prompt = "On one line, run `ls /nope` and then print its exit status."
+hint = "Separate the two commands with `;`, then `echo $?`."
+answer = "ls /nope; echo $?"
+explain = "2 means *serious trouble* for ls, here a missing path. `true` always returns 0, `false` always 1."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^2$'
+[[step.check]]
+type = "command_regex"
+pattern = '\$\?'
+
+[[step]]
+kind = "do"
+prompt = "On one line, create a directory `build` and enter it, but only if creating it worked."
+hint = "`&&` runs the right side only on success."
+answer = "mkdir build && cd build"
+explain = "This is how scripts avoid running later steps in the wrong place."
+[[step.check]]
+type = "cwd"
+path = "build"
+[[step.check]]
+type = "command_regex"
+pattern = '&&'
+
+[[step]]
+kind = "quiz"
+prompt = "`build` already exists. What does `mkdir build && cd build` do?"
+choices = [
+  "Overwrites build, then enters it",
+  "mkdir fails, so cd is skipped",
+  "Enters build; mkdir silently does nothing",
+  "Creates build-1 and enters it",
+]
+correct = 1
+explain = "`mkdir` exits non-zero on *File exists*, so `&&` stops the chain. `mkdir -p build && cd build` succeeds either way."
+
+[[step]]
+kind = "do"
+prompt = "On one line, check for `~/config.ini` with `ls`, and print `missing` if that check fails."
+hint = "`||` runs the right side only on failure."
+answer = "ls ~/config.ini || echo missing"
+explain = "`cmd || exit 1` is the classic way to stop a script when a step fails."
+[[step.check]]
+type = "output_contains"
+text = "missing"
+[[step.check]]
+type = "command_regex"
+pattern = '\|\|'
+
+[[step]]
+kind = "quiz"
+prompt = "Which of these prints `hi`? (`false` always fails.)"
+choices = [
+  "false && echo hi",
+  "true || echo hi",
+  "false; echo hi",
+  "None of them",
+]
+correct = 2
+explain = "`;` ignores the status. `&&` needs success, `||` needs failure."
+
+[[step]]
+kind = "do"
+prompt = "Back up `~/notes.txt` to `~/notes.bak`. On the same line, print `backup ok` if the copy worked and `backup failed` if it didn't."
+hint = "Chain `&&` for the success message, then `||` for the failure message."
+answer = "cp ~/notes.txt ~/notes.bak && echo 'backup ok' || echo 'backup failed'"
+explain = "`A && B || C` reads as *if A then B else C*, with one catch: C also runs if B itself fails. For anything bigger, use `if A; then B; else C; fi`."
+setup = ["echo 'meeting at 10' > ~/notes.txt"]
+[[step.check]]
+type = "file_contains"
+path = "notes.bak"
+text = "meeting at 10"
+[[step.check]]
+type = "output_contains"
+text = "backup ok"
+[[step.check]]
+type = "command_regex"
+pattern = '&&.*\|\|'

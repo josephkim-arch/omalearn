@@ -1,0 +1,120 @@
+id = "power-01-variables-quoting"
+title = "Variables and quoting"
+level = "intermediate"
+summary = "name=value, $name, export, printenv, '' vs \"\" vs $( )"
+intro = """
+A shell variable holds a string: `name=value`, with **no spaces** around `=`.
+`$name` (or `${name}`) puts the value back into a command.
+
+Plain variables live only in the current shell. `export` makes a variable part
+of the **environment**, which every program you start inherits.
+
+Quotes decide what the shell expands:
+
+```bash
+echo "Home: $HOME"    # double quotes: variables and $( ) expand
+echo 'Home: $HOME'    # single quotes: exactly as typed
+```
+"""
+
+[[cmd]]
+name = "export"
+usage = "export NAME=value"
+desc = "Set a variable and put it in the environment, so child programs see it."
+example = "export EDITOR=nvim"
+
+[[cmd]]
+name = "printenv"
+usage = "printenv [NAME]"
+desc = "Print environment (exported) variables, or one of them."
+example = "printenv PATH"
+
+[[step]]
+kind = "do"
+prompt = "In one command line, store `Omarchy` in a variable called `name`, then print `Hello, Omarchy` using it."
+hint = "`name=Omarchy; echo \"Hello, $name\"`. No spaces around `=`."
+answer = "name=Omarchy; echo \"Hello, $name\""
+explain = "`;` runs the two commands in order in the same shell, so `echo` sees the variable. Here each command line starts a fresh shell, so a plain variable would be gone on the next line."
+[[step.check]]
+type = "command_regex"
+pattern = '\bname=Omarchy\b'
+[[step.check]]
+type = "command_regex"
+pattern = '\$\{?name\b'
+[[step.check]]
+type = "output_contains"
+text = "Hello, Omarchy"
+
+[[step]]
+kind = "quiz"
+prompt = "What happens when you type `name = Omarchy`, with spaces?"
+choices = [
+  "Same as `name=Omarchy`.",
+  "Bash runs a command called `name` with the arguments `=` and `Omarchy`, and fails with *command not found*.",
+  "It compares `name` with `Omarchy`.",
+  "It sets `name` to ` Omarchy` with a leading space.",
+]
+correct = 1
+explain = "An assignment must be one word. With spaces, the first word is read as a command name."
+
+[[step]]
+kind = "do"
+prompt = "Export `PROJECT` with the value `omalearn`, and in the same command line confirm it with `printenv`, which only sees exported variables."
+hint = "`export PROJECT=omalearn && printenv PROJECT`"
+answer = "export PROJECT=omalearn && printenv PROJECT"
+explain = "`printenv` is a separate program, so it only sees what was exported. A plain `PROJECT=omalearn` would print nothing."
+[[step.check]]
+type = "command_regex"
+pattern = '\bexport PROJECT=omalearn\b'
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^omalearn$'
+
+[[step]]
+kind = "do"
+prompt = "Exported variables stay around for later commands. Print `Working on omalearn` using the variable, not the literal word."
+hint = "Double quotes, and `$PROJECT` inside them."
+answer = "echo \"Working on $PROJECT\""
+explain = "In a normal terminal, an export lasts until you close that terminal. To make it permanent, put the `export` line in `~/.bashrc`."
+[[step.check]]
+type = "command_regex"
+pattern = '\$\{?PROJECT\b'
+[[step.check]]
+type = "output_contains"
+text = "Working on omalearn"
+
+[[step]]
+kind = "do"
+prompt = "Print exactly `Total: $5`, dollar sign included."
+hint = "Inside double quotes `$5` expands to the (empty) fifth argument. Use the other kind of quotes."
+answer = "echo 'Total: $5'"
+explain = "Single quotes turn off every expansion. Inside double quotes you could also write `\\$5`."
+[[step.check]]
+type = "output_contains"
+text = "Total: $5"
+
+[[step]]
+kind = "quiz"
+prompt = "Which command prints `You are in /home/learner` (your actual current directory)?"
+choices = [
+  "`echo 'You are in $(pwd)'`",
+  "`echo \"You are in $(pwd)\"`",
+  "`echo You are in pwd`",
+  "`echo \"You are in pwd()\"`",
+]
+correct = 1
+explain = "`$( )` runs a command and drops its output into the line. It works inside double quotes, not inside single quotes. Quoting the result also keeps names with spaces in one piece."
+
+[[step]]
+kind = "do"
+prompt = "Challenge: the `photos` directory holds some files. Print `There are N photos` with the real count, using `$( )` inside double quotes."
+hint = "`ls photos | wc -l` counts them."
+answer = "echo \"There are $(ls photos | wc -l) photos\""
+setup = ["mkdir -p ~/photos && touch ~/photos/beach.jpg ~/photos/city.jpg ~/photos/forest.jpg"]
+explain = "The shell runs the inner pipeline first, then `echo` sees the finished sentence."
+[[step.check]]
+type = "command_regex"
+pattern = '\$\('
+[[step.check]]
+type = "output_regex"
+pattern = 'There are\s+3 photos'

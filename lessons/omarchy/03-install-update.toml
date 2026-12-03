@@ -1,0 +1,93 @@
+id = "omarchy-03-install-update"
+title = "Updating and installing the Omarchy way"
+level = "beginner"
+summary = "omarchy update, version pkgs, install, webapp install, tui install"
+intro = """
+`pacman` and `yay` still install and remove packages, but Omarchy wraps the
+common jobs so they also handle themes, launchers and configuration (a pacman
+hook even sends full system upgrades to `omarchy update`):
+
+- `omarchy update` snapshots the system, then updates packages, the AUR,
+  mise tools and Omarchy itself.
+- `omarchy install ...` sets up curated software (editors, browsers, games,
+  dev environments) with Omarchy's defaults.
+- `omarchy webapp install` and `omarchy tui install` add launcher entries.
+
+```bash
+omarchy update
+```
+"""
+
+[[cmd]]
+name = "omarchy update"
+usage = "omarchy update [-y]"
+desc = "Snapshot, then update system and AUR packages, run Omarchy migrations, remove orphans. Alias: omarchy up."
+example = "omarchy update"
+
+[[cmd]]
+name = "omarchy install"
+usage = "omarchy install <category> <name>"
+desc = "Curated installers that also configure the app for Omarchy (theme, defaults, launcher)."
+example = "omarchy install editor vscode"
+
+[[cmd]]
+name = "omarchy webapp / tui install"
+usage = "omarchy webapp install [NAME URL ICON] · omarchy tui install [NAME COMMAND float|tile ICON]"
+desc = "Create a launcher for a website or a terminal program; asks for details when run without arguments."
+example = "omarchy webapp install"
+
+[[step]]
+kind = "type"
+prompt = "Update everything on the system the Omarchy way."
+hint = "It's in the *Common commands* section of `omarchy --help`."
+answer = "omarchy update"
+accept = ['^omarchy (update|up)( -y)?$', '^omarchy-update( -y)?$']
+explain = "`omarchy update` asks for your password once, takes a snapshot you can roll back to, upgrades repository packages, applies Omarchy migrations, removes orphans, updates AUR packages, and tells you if a reboot is needed. A bare `sudo pacman -Syu` is aborted on Omarchy by a pacman hook that points you here."
+
+[[step]]
+kind = "explore"
+prompt = "When were your system packages last upgraded?"
+command = "omarchy version pkgs"
+explain = "A date more than a couple of weeks old means you are due for `omarchy update`."
+
+[[step]]
+kind = "explore"
+prompt = "Browse the curated installers."
+command = "omarchy install --help"
+explain = "Each installer adds the packages *and* the Omarchy wiring: theme integration, default app settings, launcher entries. The matching `omarchy remove ...` commands undo them."
+
+[[step]]
+kind = "type"
+prompt = "Install VS Code with Omarchy's defaults (theme, update settings) applied."
+hint = "`omarchy install`, then the *editor* category."
+answer = "omarchy install editor vscode"
+accept = ['^omarchy install editor vscode$', '^omarchy-install-editor-vscode$']
+explain = "`yay -S visual-studio-code-bin` would install the same program, but without the Omarchy theme and settings."
+
+[[step]]
+kind = "quiz"
+prompt = "`omarchy webapp install` turns a website into an app. What does it actually create?"
+choices = [
+  "A `.desktop` launcher in `~/.local/share/applications/` that opens the URL in its own browser window.",
+  "A Flatpak package.",
+  "A new user in the browser profile list.",
+  "A systemd user service.",
+]
+correct = 0
+explain = "It is a launcher file, so the web app shows up in the app launcher with its own icon. `omarchy webapp remove` deletes it again."
+
+[[step]]
+kind = "type"
+prompt = "Add a web app to the launcher, letting the command ask you for the name, URL and icon."
+hint = "Run the installer from the `webapp` group without arguments."
+answer = "omarchy webapp install"
+accept = ['^omarchy webapp install$', '^omarchy-webapp-install$']
+explain = "With no arguments it prompts for each field. Scripts can pass them directly: `omarchy webapp install NAME URL ICON`."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: create a launcher for a terminal program (say, `lazydocker`) and answer its questions interactively."
+hint = "Same idea as web apps, but the group for terminal UIs."
+answer = "omarchy tui install"
+accept = ['^omarchy tui install$', '^omarchy-tui-install$']
+explain = "It asks for a name, the command, whether the window should float or tile, and an icon, then writes a `.desktop` file. `omarchy tui remove` deletes one."

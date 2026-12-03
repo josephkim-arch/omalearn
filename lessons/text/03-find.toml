@@ -1,0 +1,149 @@
+id = "text-03-find"
+title = "Finding files with find"
+level = "intermediate"
+summary = "find -name -iname -type -size -mtime -exec"
+intro = """
+`grep` searches *inside* files; `find` searches for the files themselves, by name, type, size or age. It walks a directory tree and prints every path that passes all your tests.
+
+```bash
+find photos -name '*.jpg'          # by name
+find logs -size +1M                # bigger than 1 MiB
+find logs -mtime +7 -delete        # 8+ whole days old: delete
+```
+
+Tests combine with AND by default. Omarchy also ships `fd`, a friendlier `find` (`fd jpg photos`).
+"""
+
+[[cmd]]
+name = "find -name"
+usage = "find DIR -name 'PATTERN'"
+desc = "Match file names with a glob (* ? []); -iname ignores case. Quote the pattern."
+example = "find ~ -iname '*.pdf'"
+
+[[cmd]]
+name = "find -type"
+usage = "find DIR -type f|d|l"
+desc = "Only regular files (f), directories (d) or symlinks (l)."
+example = "find projects -type d"
+
+[[cmd]]
+name = "find -size / -mtime"
+usage = "find DIR -size +N[kMG] -mtime +DAYS"
+desc = "-size +1M bigger than 1 MiB; sizes round up, so -1M matches only empty files (-1048576c: under 1 MiB). -mtime +7: 8+ whole days ago; -7: within the last 7."
+example = "find logs -mtime +30"
+
+[[cmd]]
+name = "find -exec"
+usage = "find DIR TESTS -exec CMD {} +"
+desc = "Run CMD on the results; {} is replaced by the paths. -delete removes matches directly."
+example = "find . -name '*.tmp' -exec rm {} +"
+
+[[step]]
+kind = "do"
+prompt = "Find all files ending in `.jpg` under `photos`."
+hint = "`find DIR -name 'PATTERN'`. `*` matches any characters."
+answer = "find photos -name '*.jpg'"
+explain = "`-name` matches the file name only, not the directories above it. `Snow.JPG` was missed: matching is case-sensitive."
+setup = [
+  "mkdir -p ~/photos/2025 ~/photos/2026 ~/projects/omalearn/docs ~/logs",
+  "touch ~/photos/2025/beach.jpg ~/photos/2025/Snow.JPG ~/photos/2026/cat.png ~/photos/2026/dog.jpg",
+  "touch ~/projects/omalearn/main.go ~/projects/omalearn/docs/README.md ~/projects/notes.md",
+  "echo 'started' > ~/logs/today.log",
+  "touch -d '30 days ago' ~/logs/old1.log ~/logs/old2.log",
+  "truncate -s 5M ~/logs/huge.log",
+]
+[[step.check]]
+type = "output_contains"
+text = "photos/2026/dog.jpg"
+[[step.check]]
+type = "output_contains"
+text = "photos/2025/beach.jpg"
+[[step.check]]
+type = "command_regex"
+pattern = '^find '
+
+[[step]]
+kind = "quiz"
+prompt = "Why quote the pattern in `find photos -name '*.jpg'`?"
+choices = [
+  "So the shell doesn't expand `*.jpg` itself before find sees it",
+  "find needs every argument quoted",
+  "Quotes make the match case-insensitive",
+  "Without quotes find skips subdirectories",
+]
+correct = 0
+explain = "Unquoted, the shell replaces `*.jpg` with matching names in the *current* directory. If there are any, find gets the wrong pattern."
+
+[[step]]
+kind = "do"
+prompt = "Find the `.jpg` files under `photos` again, this time catching `Snow.JPG` too."
+hint = "There's an *i*-variant of `-name`."
+answer = "find photos -iname '*.jpg'"
+explain = "`-iname` ignores case. Most find tests have this form: `-ipath`, `-iregex`."
+[[step.check]]
+type = "output_contains"
+text = "Snow.JPG"
+[[step.check]]
+type = "command_regex"
+pattern = '-iname'
+
+[[step]]
+kind = "do"
+prompt = "List only the directories under `projects`."
+hint = "`-type` takes a one-letter type: `f` for files, `d` for ..."
+answer = "find projects -type d"
+explain = "The starting directory itself counts as a match. Add `-mindepth 1` to leave it out."
+[[step.check]]
+type = "output_contains"
+text = "projects/omalearn/docs"
+[[step.check]]
+type = "command_regex"
+pattern = '-type d'
+
+[[step]]
+kind = "do"
+prompt = "Find files in `logs` bigger than 1 MiB."
+hint = "`-size` with a `+` means *more than*. Units: `k`, `M`, `G`."
+answer = "find logs -size +1M"
+explain = "Sizes are rounded *up* to whole units, so `-size -1M` would match only empty files; for *under 1 MiB* count bytes: `-size -1048576c`. `find ~ -size +500M` is a quick way to see what's eating your disk."
+[[step.check]]
+type = "output_contains"
+text = "logs/huge.log"
+[[step.check]]
+type = "command_regex"
+pattern = '-size \+'
+
+[[step]]
+kind = "do"
+prompt = "Find the `.log` files in `logs` that were last modified 8 or more days ago."
+hint = "`-mtime` counts whole days and drops the fraction, so `+N` means at least N+1 days ago. Combine it with `-name`."
+answer = "find logs -name '*.log' -mtime +7"
+explain = "A file 7.5 days old counts as 7, so `-mtime +7` skips it. `-mtime -1` finds files changed in the last 24 hours; `-mmin -30` works in minutes."
+[[step.check]]
+type = "output_contains"
+text = "logs/old1.log"
+[[step.check]]
+type = "output_contains"
+text = "logs/old2.log"
+[[step.check]]
+type = "command_regex"
+pattern = '-mtime \+'
+
+[[step]]
+kind = "do"
+prompt = "Delete those old log files with a single `find` command, leaving the recent ones alone."
+hint = "End the previous command with `-delete`, or with `-exec rm {} +`. Run it without the delete part first to see what would go."
+answer = "find logs -name '*.log' -mtime +7 -exec rm {} +"
+explain = "`{}` stands for the found paths. `-exec CMD {} +` passes many paths to one CMD; `-exec CMD {} \\;` runs CMD once per file. `-delete` is the built-in shortcut."
+[[step.check]]
+type = "path_absent"
+path = "logs/old1.log"
+[[step.check]]
+type = "path_absent"
+path = "logs/old2.log"
+[[step.check]]
+type = "path_exists"
+path = "logs/today.log"
+[[step.check]]
+type = "path_exists"
+path = "logs/huge.log"

@@ -1,0 +1,122 @@
+id = "basics-01-navigate"
+title = "Finding your way around"
+level = "beginner"
+summary = "pwd, ls, cd; absolute and relative paths"
+intro = """
+The shell always has a *current directory*. `pwd` prints it, `ls` lists what is in it, and `cd` moves you somewhere else.
+
+A path starting with `/` is **absolute**: it starts from the root of the filesystem. Anything else is **relative** to where you are. `~` is your home, `.` is the current directory, `..` is its parent.
+
+```bash
+pwd                 # where am I?
+ls -la              # everything here, including hidden files
+cd ~/projects/site  # absolute (via ~)
+cd ..               # up one level
+```
+"""
+
+[[cmd]]
+name = "pwd"
+usage = "pwd"
+desc = "Print the current working directory as an absolute path."
+example = "pwd"
+
+[[cmd]]
+name = "ls"
+usage = "ls [-l] [-a] [-h] [PATH...]"
+desc = "List directory contents; -l long format, -a include hidden (dot) files, -h human-readable sizes. Omarchy's ls alias is eza -lh: there -h adds a header."
+example = "ls -la ~/projects"
+
+[[cmd]]
+name = "cd"
+usage = "cd [DIR]"
+desc = "Change directory. No argument or ~ goes home, .. goes up, - goes back to the previous directory."
+example = "cd ~/projects/site"
+
+[[step]]
+kind = "read"
+prompt = """
+The filesystem is one tree rooted at `/`. Your home is `/home/<you>`, shortened to `~`. In this sandbox the home is `/home/learner`.
+
+Files whose names start with a dot (`.bashrc`, `.config/`) are **hidden**: plain `ls` skips them, `ls -a` shows them.
+
+Omarchy note: in your own terminal `ls` is an alias for `eza -lh` (colours, icons) and `cd` is an alias for zoxide's `zd`. The sandbox uses the plain commands. Run `command ls` in your terminal to get the real `ls`.
+"""
+
+[[step]]
+kind = "do"
+prompt = "Print the absolute path of the directory you are in."
+hint = "Three letters: *print working directory*."
+answer = "pwd"
+explain = "You start in your home directory. Every new terminal does too."
+setup = [
+  "mkdir -p ~/projects/site/css ~/projects/site/img ~/notes",
+  "touch ~/projects/site/index.html ~/projects/site/css/style.css ~/notes/todo.txt ~/.secret",
+]
+[[step.check]]
+type = "output_contains"
+text = "/home/learner"
+[[step.check]]
+type = "command_regex"
+pattern = '^pwd'
+
+[[step]]
+kind = "do"
+prompt = "List everything in your home, hidden files included, in long format."
+hint = "`ls` takes `-l` for long format and `-a` for all files. Flags combine: `-la`."
+answer = "ls -la"
+explain = "`.` and `..` appear too: they are the directory itself and its parent. `ls -A` hides those two."
+[[step.check]]
+type = "command_regex"
+pattern = '^ls\b.*-[a-zA-Z]*[aA]'
+[[step.check]]
+type = "output_contains"
+text = ".secret"
+
+[[step]]
+kind = "do"
+prompt = "Move into the `css` folder inside `projects/site`, in one command, using a relative path."
+hint = "Separate the folder names with `/`. Tab completes names as you type."
+answer = "cd projects/site/css"
+explain = "A relative path starts from where you are. `cd ~/projects/site/css` would also work from anywhere."
+[[step.check]]
+type = "cwd"
+path = "projects/site/css"
+
+[[step]]
+kind = "do"
+prompt = "Go up one level to `projects/site` without typing its name."
+hint = "The parent directory is always called `..`."
+answer = "cd .."
+explain = "`cd ../..` goes up two levels. `cd -` jumps back to the directory you were in before."
+[[step.check]]
+type = "cwd"
+path = "projects/site"
+[[step.check]]
+type = "command_regex"
+pattern = '^cd \.\./?$'
+
+[[step]]
+kind = "quiz"
+prompt = "You are in `/home/learner/projects/site`. Where does `cd ../../notes` take you?"
+choices = [
+  "/home/learner/projects/notes",
+  "/home/learner/notes",
+  "/home/notes",
+  "/notes",
+]
+correct = 1
+explain = "The first `..` goes to `projects`, the second to `/home/learner`, then into `notes`."
+
+[[step]]
+kind = "do"
+prompt = "Go to the `notes` folder in your home with a path that starts from home, so the command works from any directory."
+hint = "Start the path with `~`."
+answer = "cd ~/notes"
+explain = "Paths starting with `~` or `/` don't depend on where you are, so they are safe in scripts and notes."
+[[step.check]]
+type = "cwd"
+path = "notes"
+[[step.check]]
+type = "command_regex"
+pattern = '^cd (~|\$HOME|/home/learner)/notes/?$'

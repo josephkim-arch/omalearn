@@ -1,0 +1,137 @@
+id = "basics-03-help"
+title = "Getting help"
+level = "beginner"
+summary = "man, --help, tldr, type, help; Tab and history"
+intro = """
+You don't need to memorise flags. Every command documents itself.
+
+- `CMD --help` prints a short usage summary.
+- `man CMD` opens the full manual page.
+- `tldr CMD` shows a handful of common examples.
+- `type CMD` tells you whether a name is a program, an alias or a shell builtin. Builtins have no man page of their own; use `help CMD`.
+
+```bash
+ls --help
+man 5 passwd
+type cd
+```
+"""
+
+[[cmd]]
+name = "man"
+usage = "man [SECTION] PAGE"
+desc = "Open the manual page. Sections: 1 commands, 5 file formats, 8 admin commands."
+example = "man 5 passwd"
+
+[[cmd]]
+name = "--help"
+usage = "COMMAND --help"
+desc = "Most programs print a short usage summary with this flag."
+example = "ls --help"
+
+[[cmd]]
+name = "tldr"
+usage = "tldr COMMAND"
+desc = "Short, example-first help pages maintained by the community. Run tldr --update once to fetch the pages."
+example = "tldr tar"
+
+[[cmd]]
+name = "type"
+usage = "type NAME"
+desc = "Show how the shell resolves NAME: alias, function, builtin or file on disk."
+example = "type ls"
+
+[[cmd]]
+name = "help"
+usage = "help BUILTIN"
+desc = "Bash's help for its builtins (cd, export, jobs, ...), which have no man page of their own."
+example = "help cd"
+
+[[step]]
+kind = "read"
+prompt = """
+`man` shows its pages in a pager (`less`). Keys inside it:
+
+- `Space` / `b`: page down / up
+- `/word`: search forward, `n` next match, `N` previous
+- `g` / `G`: top / bottom
+- `q`: quit
+
+Pages live in numbered sections. `passwd` is both a command (section 1) and a file format (section 5), so `man 5 passwd` picks the file format. In this sandbox the pager is turned off and pages print straight to the screen.
+"""
+
+[[step]]
+kind = "do"
+prompt = "Using `ls`'s own short help, find the option that sorts by modification time."
+hint = "Almost every program accepts a long option that prints usage. Look for *sort by time*."
+answer = "ls --help"
+explain = "It's `-t`: `ls -lt` lists newest first. Add `-r` to reverse the order."
+[[step.check]]
+type = "command_regex"
+pattern = '^(ls --help|man ls)'
+[[step.check]]
+type = "output_contains"
+text = "sort by time"
+
+[[step]]
+kind = "quiz"
+prompt = "You are reading `man rsync`. How do you jump to the first mention of `--delete`?"
+choices = [
+  "Ctrl+F, then type --delete",
+  "/--delete, then Enter",
+  ":find --delete",
+  "Press d",
+]
+correct = 1
+explain = "`/` searches forward in `less` (and in vim). Press `n` for the next match."
+
+[[step]]
+kind = "do"
+prompt = "Open the manual for the `passwd` *file format*, not the `passwd` command."
+hint = "Put the section number before the page name."
+answer = "man 5 passwd"
+explain = "Section 5 documents config files and formats. `man -k passwd` searches page names and descriptions when you don't know the section."
+[[step.check]]
+type = "output_contains"
+text = "the password file"
+[[step.check]]
+type = "command_regex"
+pattern = '^man (-s ?)?5 passwd$'
+
+[[step]]
+kind = "type"
+prompt = "`tldr` shows short example pages. Type the command that shows examples for `tar`."
+answer = "tldr tar"
+accept = ['^tldr tar$']
+explain = "tldr downloads its pages on first use, so it needs the network once (`tldr --update`). It's installed on Omarchy."
+
+[[step]]
+kind = "read"
+prompt = """
+Two keyboard habits save most of your typing:
+
+- **Tab** completes command and file names. If nothing happens, more than one name matches: press Tab again to list them, or type a few more letters.
+- **History**: `Up`/`Down` step through previous commands. `Ctrl+R` searches history as you type; press `Ctrl+R` again for older matches, `Enter` to run, `Esc` to edit first. `history` lists everything with numbers, and `!!` repeats the last command.
+"""
+
+[[step]]
+kind = "quiz"
+prompt = "You ran a long `rsync` command yesterday. What's the fastest way to get it back?"
+choices = [
+  "Ctrl+R, type rsync",
+  "Press Up until it appears",
+  "Type !!",
+  "Open ~/.bash_history in an editor",
+]
+correct = 0
+explain = "`Ctrl+R` searches the whole history by substring. `!!` only repeats the very last command."
+
+[[step]]
+kind = "do"
+prompt = "Find out what kind of command `cd` is, then read its built-in help."
+hint = "One command tells you what a name is; another shows bash's help for builtins. Run both."
+answer = "type cd; help cd"
+explain = "`cd` is a shell builtin: it has to be, because a separate program can't change your shell's directory. That's why `man cd` finds nothing useful."
+[[step.check]]
+type = "output_contains"
+text = "Change the shell working directory"

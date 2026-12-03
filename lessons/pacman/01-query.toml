@@ -1,0 +1,86 @@
+id = "pacman-01-query"
+title = "What is installed?"
+level = "beginner"
+summary = "pacman -Q, -Qe, -Qi, -Ql, -Qo"
+intro = """
+`pacman` is Arch's package manager. Every operation is one capital letter:
+`-Q` queries the packages already on your machine, `-S` syncs with the
+repositories, `-R` removes. Lower-case letters after it refine the operation.
+
+Queries only read the local package database, so they need no `sudo`.
+
+```bash
+pacman -Qi bash      # details about one installed package
+```
+"""
+
+[[cmd]]
+name = "pacman -Q"
+usage = "pacman -Q[e|i|l|o|m] [PKG|FILE]"
+desc = "Query installed packages: -e explicit, -i info, -l files, -o owner of a file, -m foreign (AUR)."
+example = "pacman -Qo /usr/bin/ls"
+
+[[step]]
+kind = "read"
+prompt = """
+Three letters cover most daily use:
+
+- `-S` install or update from the repositories (needs `sudo`)
+- `-R` remove (needs `sudo`)
+- `-Q` look at what is installed (no `sudo`)
+
+This lesson stays on `-Q`, so nothing can break.
+"""
+
+[[step]]
+kind = "explore"
+prompt = "Show the details of the installed `bash` package: version, size, dependencies, and why it was installed."
+command = "pacman -Qi bash"
+explain = "`-i` means info. *Install Reason* says whether you asked for the package or it came in as a dependency. *Required By* lists what would break without it."
+
+[[step]]
+kind = "quiz"
+prompt = "Which command lists only the packages you installed on purpose, not the dependencies pulled in with them?"
+choices = ["pacman -Q", "pacman -Qe", "pacman -Qd", "pacman -Qi"]
+correct = 1
+explain = "`-e` means *explicitly installed*. `-Qd` is the opposite: packages installed as dependencies. Plain `-Q` lists everything."
+
+[[step]]
+kind = "explore"
+prompt = "List the files that the `tar` package put on your system."
+command = "pacman -Ql tar"
+explain = "`-l` lists every file a package owns: binaries in `/usr/bin`, man pages, translations."
+
+[[step]]
+kind = "type"
+prompt = "Some program lives at `/usr/bin/ls`. Find out which package owns that file."
+hint = "`-Q` plus the letter for *owns*."
+answer = "pacman -Qo /usr/bin/ls"
+accept = ['^pacman -Qo /usr/bin/ls$', '^pacman -Q --owns /usr/bin/ls$', '^pacman -Qo ls$']
+explain = "`-Qo` answers *which package owns this file?* It is the reverse of `-Ql`. pacman also accepts a bare command name and looks it up in `PATH`."
+
+[[step]]
+kind = "quiz"
+prompt = "`pacman -Qo` only knows files of installed packages. Which package would give you `/usr/bin/nmap`, which you don't have yet?"
+choices = [
+  "Run `sudo pacman -Fy` once to download the file lists, then `pacman -F nmap`.",
+  "`pacman -Qo /usr/bin/nmap`",
+  "`pacman -Si /usr/bin/nmap`",
+  "`pacman -Ss /usr/bin/nmap`",
+]
+correct = 0
+explain = "`-F` searches the file lists of every repository package. Those lists are a separate download, so refresh them with `sudo pacman -Fy` first (and now and then after that)."
+
+[[step]]
+kind = "explore"
+prompt = "List the packages that came from outside the official repositories, usually from the AUR. An empty result means you have none."
+command = "pacman -Qm"
+explain = "`-m` means *foreign*: installed, but not found in any configured repository. Those packages are not updated by `pacman -Syu`; an AUR helper such as `yay` handles them."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: print the list of files owned by the `ripgrep` package."
+hint = "Query, then the letter for *list*."
+answer = "pacman -Ql ripgrep"
+accept = ['^pacman -Ql ripgrep$', '^pacman -Q --list ripgrep$', '^pacman -Ql ripgrep \| (less|head|grep \S+)$']
+explain = "`pacman -Ql ripgrep` shows the `rg` binary, its completions and its man page. Pipe it into `grep bin` to see just the executables."

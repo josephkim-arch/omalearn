@@ -1,0 +1,84 @@
+id = "pacman-03-aur-yay"
+title = "The AUR and yay"
+level = "beginner"
+summary = "yay, yay -S, yay -Ss, pacman -Qm, omarchy pkg"
+intro = """
+The **AUR** (Arch User Repository) holds build recipes (`PKGBUILD` files)
+written by users for software the official repositories don't carry. An AUR
+helper downloads the recipe, builds the package and hands it to pacman.
+
+Omarchy ships `yay`. It takes the same flags as pacman and searches the
+repositories and the AUR together. Run it as your user, never with `sudo`: it
+asks for your password when it needs root.
+
+```bash
+yay -S visual-studio-code-bin
+```
+"""
+
+[[cmd]]
+name = "yay"
+usage = "yay [-S PKG | -Ss TERM | -Ps | -Yc]"
+desc = "AUR helper with pacman's flags. Plain `yay` upgrades repo and AUR packages; on Omarchy a hook aborts its pacman -Syu, so use omarchy update."
+example = "yay -Ss spotify"
+
+[[step]]
+kind = "quiz"
+prompt = "What is the main risk of installing from the AUR compared to the official repositories?"
+choices = [
+  "AUR packages are always older.",
+  "AUR recipes are user-submitted and not vetted by Arch, so you should skim the PKGBUILD before building.",
+  "AUR packages cannot be removed with pacman.",
+  "The AUR only works with sudo.",
+]
+correct = 1
+explain = "Anyone can upload a PKGBUILD. Check the package's votes, last update and recipe. Once built, it is an ordinary package that `pacman -R` can remove."
+
+[[step]]
+kind = "type"
+prompt = "Search both the repositories and the AUR for packages matching `spotify`."
+hint = "Same search flags as pacman, different command."
+answer = "yay -Ss spotify"
+accept = ['^yay -Ss spotify$', '^yay spotify$']
+explain = "`yay -Ss` searches the repositories and the AUR together. Plain `yay spotify` searches and then offers a numbered menu to install from."
+
+[[step]]
+kind = "type"
+prompt = "Install the AUR package `visual-studio-code-bin`."
+hint = "yay, not pacman, and without sudo."
+answer = "yay -S visual-studio-code-bin"
+accept = ['^yay -S visual-studio-code-bin$', '^yay -S --needed visual-studio-code-bin$']
+explain = "yay shows the PKGBUILD diff if you ask, builds the package in `~/.cache/yay`, then calls pacman with sudo to install it. `-bin` packages repackage an upstream binary instead of compiling from source."
+
+[[step]]
+kind = "quiz"
+prompt = "What does running plain `yay`, with no arguments, do?"
+choices = [
+  "Prints its help text.",
+  "Opens an interactive package browser.",
+  "Runs `yay -Syu`: upgrades repository packages and AUR packages.",
+  "Cleans the build cache.",
+]
+correct = 2
+explain = "With no operation, yay performs `-Syu`. `pacman -Syu` never touches AUR packages, so on plain Arch `yay` is the command that updates both. On Omarchy, yay's repository step runs `pacman -Syu`, which Omarchy's update hook aborts: `omarchy update` updates both instead."
+
+[[step]]
+kind = "explore"
+prompt = "Look at your package statistics: totals, foreign packages, cache sizes and the biggest packages."
+command = "yay -Ps"
+explain = "*Foreign installed packages* are the ones `pacman -Qm` lists. The pacman cache and yay cache lines show where disk space goes."
+
+[[step]]
+kind = "quiz"
+prompt = "On Omarchy, which command opens a fuzzy-finder to pick new repository packages to install?"
+choices = ["omarchy pkg install", "omarchy install", "yay -Pi", "pacman -Sf"]
+correct = 0
+explain = "`omarchy pkg install` is the picker for Arch and Omarchy repository packages, `omarchy pkg aur install` does the same for the AUR, and `omarchy pkg remove` picks installed packages to remove. `omarchy install` is a group of curated installers (editors, browsers, games)."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: remove dependencies that are no longer needed by anything, using yay's cleanup operation."
+hint = "The yay-specific operation is `-Y`; its *clean* flag is `-c`."
+answer = "yay -Yc"
+accept = ['^yay -Yc$', '^yay -Y --clean$', '^yay -Ycc$']
+explain = "`yay -Yc` finds orphaned dependencies and offers to remove them. The pacman way, `sudo pacman -Rns $(pacman -Qdtq)`, comes in the next lesson."

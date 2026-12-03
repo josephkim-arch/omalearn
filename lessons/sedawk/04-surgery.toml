@@ -1,0 +1,137 @@
+id = "sedawk-04-surgery"
+title = "Real-world text surgery"
+level = "intermediate"
+summary = "Reshape logs and CSVs with sed, awk, sort, uniq, column"
+intro = """
+Real data is messy: logs with brackets and quotes, CSVs with stray spaces and mixed case. Each tool takes one cut:
+
+- **awk** picks and filters fields, counts and sums
+- **sed** cleans and rewrites text
+- **sort | uniq -c | sort -rn** ranks things
+- **column -t** lines the result up as a table
+
+Requests per client IP, busiest first:
+
+```bash
+awk '{print $1}' access.log | sort | uniq -c | sort -rn
+```
+"""
+
+[[cmd]]
+name = "column -t"
+usage = "column -t [-s SEP] FILE"
+desc = "Align input into a table; -s sets the input separator (default: whitespace)."
+example = "column -t -s, contacts.csv"
+
+[[cmd]]
+name = "awk -v OFS"
+usage = "awk -F SEP -v OFS=SEP '{$N = ...} 1' FILE"
+desc = "Changing a field rebuilds the line with OFS between fields (a space by default). A bare 1 is a pattern that is always true: print every line."
+example = "awk -F, -v OFS=, '{$2 = tolower($2)} 1' clean.csv"
+
+[[step]]
+kind = "read"
+prompt = """
+`access.log` is a web server log. awk splits each line on spaces, so this one:
+
+`10.0.0.9 - - [01/Dec/2026:10:31:02 +0000] "GET /old-page HTTP/1.1" 404 312`
+
+becomes these fields:
+
+```
+$1   10.0.0.9
+$2   -
+$3   -
+$4   [01/Dec/2026:10:31:02
+$5   +0000]
+$6   "GET
+$7   /old-page
+$8   HTTP/1.1"
+$9   404
+$10  312
+```
+
+`$1` is the client IP, `$7` the requested path, `$9` the status code, `$10` the bytes sent. Build each pipeline one stage at a time and look at the output before adding the next `|`.
+"""
+
+[[step]]
+kind = "do"
+prompt = "Which missing pages are requested most? Count the requests per path for status `404` only, most requested first."
+hint = "In awk, a condition on the status field in front of `{print ...}` keeps only the 404 lines; print the path field. Then rank with `sort | uniq -c | sort -rn`."
+answer = "awk '$9 == 404 {print $7}' access.log | sort | uniq -c | sort -rn"
+explain = "A path that keeps returning 404 is usually a broken link somewhere. Swap 404 for 500 to find the pages that crash."
+setup = [
+  '''L() { echo "$1 - - [01/Dec/2026:$2 +0000] \"$3 $4 HTTP/1.1\" $5 $6"; }; { L 10.0.0.7 10:02:11 GET / 200 5120; L 10.0.0.3 10:15:40 GET /blog 200 8192; L 10.0.0.9 10:31:02 GET /old-page 404 312; L 10.0.0.7 10:47:55 POST /login 200 640; L 10.0.0.3 11:05:13 GET /favicon.ico 404 312; L 10.0.0.9 11:20:30 GET /old-page 404 312; L 10.0.0.7 11:41:09 GET /api/stats 500 128; L 10.0.0.3 12:00:44 GET / 200 5120; L 10.0.0.9 12:12:12 GET /old-page 404 312; L 10.0.0.7 12:30:00 GET /blog 200 8192; } > ~/access.log''',
+  '''printf '%s\n' 'name , email , city' 'Alice Smith ,  ALICE@Example.com,berlin' 'bob jones,bob@example.COM , Paris' 'Carol White , carol@example.org , Oslo' > ~/contacts.csv''',
+]
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*3 /old-page\n\s*1 /favicon\.ico\n?$'
+
+[[step]]
+kind = "do"
+prompt = "How busy was each hour? Print the number of requests per hour of the day (`10`, `11`, `12`), in hour order."
+hint = "The hour is the two digits after the first `:` in each line. With `sed -E`, replace the whole line by a captured group: `[^:]*` matches a run of non-colons. Then `sort | uniq -c`."
+answer = "sed -E 's/^[^:]*:([0-9]{2}).*/\\1/' access.log | sort | uniq -c"
+explain = "`[^:]*` means *any run of non-colons*, so the group grabs the digits right after the first colon. `awk '{print $4}' access.log | cut -d: -f2` gets there too."
+[[step.check]]
+type = "output_regex"
+pattern = '^\s*4 10\n\s*3 11\n\s*3 12\n?$'
+
+[[step]]
+kind = "do"
+prompt = "`contacts.csv` has stray spaces around its commas. Save a cleaned copy as `clean.csv` with no spaces next to any comma (spaces inside names stay)."
+hint = "Substitute *any spaces, a comma, any spaces* with a lone comma, on every match of the line (` *` is zero or more spaces). Redirect into `clean.csv`."
+answer = "sed -E 's/ *, */,/g' contacts.csv > clean.csv"
+explain = "` *` means zero or more spaces, so commas with no spaces around them are matched too and simply stay commas."
+[[step.check]]
+type = "file_contains"
+path = "clean.csv"
+text = "name,email,city\nAlice Smith,ALICE@Example.com,berlin\nbob jones,bob@example.COM,Paris\nCarol White,carol@example.org,Oslo\n"
+
+[[step]]
+kind = "quiz"
+prompt = "What does `awk 'NR > 1' clean.csv` print?"
+choices = [
+  "Nothing: a pattern without an action does nothing",
+  "The number of lines after the first",
+  "Every line except the first",
+  "Only the second line",
+]
+correct = 2
+explain = "A pattern with no action prints the matching lines. That's why a bare `1` (always true) at the end of an awk program means *print every line*."
+
+[[step]]
+kind = "do"
+prompt = "Save `clean.csv` as `final.csv` with every email address (2nd field) in lowercase. Keep the header as it is and keep the commas."
+hint = "Assign the lowercased field back to itself, skipping the header line. awk rebuilds a changed line with OFS between fields, so make OFS a comma too. A bare `1` prints every line."
+answer = "awk -F, -v OFS=, 'NR > 1 {$2 = tolower($2)} 1' clean.csv > final.csv"
+explain = "Without `-v OFS=,` awk rebuilds changed lines with spaces: `Alice Smith alice@example.com berlin`."
+[[step.check]]
+type = "file_contains"
+path = "final.csv"
+text = "name,email,city\nAlice Smith,alice@example.com,berlin\nbob jones,bob@example.com,Paris\n"
+
+[[step]]
+kind = "do"
+prompt = "Show `final.csv` as a neatly aligned table."
+hint = "`column -t` makes a table, but it must be told the input separator: see `-s` in `column --help`."
+answer = "column -t -s, final.csv"
+explain = "Only commas separate here, so `Alice Smith` stays one cell. `column -t` also tidies the output of `mount` or any space-separated report."
+[[step.check]]
+type = "output_regex"
+pattern = '(?m)^Alice Smith +alice@example\.com +berlin$'
+[[step.check]]
+type = "command_regex"
+pattern = '\bcolumn '
+
+[[step]]
+kind = "do"
+prompt = "Challenge: write `report.txt`: one line per status code in `access.log`, showing the code, the total bytes sent and the number of requests, in that order. Sort it by code and align it as a table."
+hint = "awk with two arrays keyed by the status field: one counts (`n[$9]++`), one sums the bytes. Print them in `END`, then sort, align and redirect."
+answer = "awk '{n[$9]++; b[$9] += $10} END {for (s in n) print s, b[s], n[s]}' access.log | sort -n | column -t > report.txt"
+explain = "Without alignment the bytes column is ragged and the counts don't line up. Tabs (`OFS='\\t'`) line up here only because every cell is shorter than a tab stop (8 columns); `column -t` pads to the widest cell. Filter, group, sum, sort, align: most log questions are some mix of those five steps."
+[[step.check]]
+type = "file_regex"
+path = "report.txt"
+pattern = '\A(200 +27264 +5\n404 +1248 {2,}4\n500 +128 {3,}1|200 +27264 +5\n404 {2,}1248 +4\n500 {3,}128 +1|200\t27264\t5\n404\t1248\t4\n500\t128\t1)\n?\z'

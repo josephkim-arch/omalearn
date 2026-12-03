@@ -1,0 +1,62 @@
+id = "omarchy-01-command-center"
+title = "The omarchy command center"
+level = "beginner"
+summary = "omarchy --help, groups, omarchy commands, omarchy version"
+intro = """
+Almost everything Omarchy can do lives behind one command: `omarchy`. Commands
+are sorted into **groups** (`theme`, `font`, `update`, `install`, `menu`, ...),
+and each group has its own help.
+
+```bash
+omarchy theme --help
+```
+
+Behind the scenes every command is a small script in `/usr/bin`:
+`omarchy theme set` runs `omarchy-theme-set`. Both spellings work.
+"""
+
+[[cmd]]
+name = "omarchy"
+usage = "omarchy <group> <command> [args] · omarchy <group> --help · omarchy commands"
+desc = "Omarchy's command center: themes, fonts, updates, installers, menus and system helpers."
+example = "omarchy theme --help"
+
+[[step]]
+kind = "explore"
+prompt = "Open the top-level help to see the common commands and the list of groups."
+command = "omarchy --help"
+explain = "The *Groups* list is the map: each group bundles related commands. The *Discovery* section at the bottom shows how to search them."
+
+[[step]]
+kind = "explore"
+prompt = "Look inside one group: the theme commands."
+command = "omarchy theme --help"
+explain = "Arguments in `<angle brackets>` are required, `[square brackets]` optional. `omarchy theme set --help` would show examples for that single command."
+
+[[step]]
+kind = "quiz"
+prompt = "You want to search through every Omarchy command at once, not group by group. What do you run?"
+choices = ["`omarchy commands`", "`omarchy --all`", "`omarchy list`", "`man omarchy`"]
+correct = 0
+explain = "`omarchy commands` prints every command with its one-line summary, so `omarchy commands | grep -i wifi` finds what you need. `--json` gives machine-readable output."
+
+[[step]]
+kind = "quiz"
+prompt = "Which program actually runs when you type `omarchy theme set Nord`?"
+choices = ["`/usr/bin/omarchy-theme-set`", "`omarchy-theme`", "A function in `~/.bashrc`", "`hyprctl`"]
+correct = 0
+explain = "The `omarchy` dispatcher joins the words with dashes. Every command's `--help` has a *Binary:* line naming its script, which you can read with `cat $(which omarchy-theme-set)`."
+
+[[step]]
+kind = "explore"
+prompt = "Check which version of Omarchy is installed."
+command = "omarchy version"
+explain = "`omarchy version channel` shows which release channel you follow (stable, rc, edge or dev)."
+
+[[step]]
+kind = "type"
+prompt = "Challenge: show the help for the `font` group."
+hint = "Group name, then the help flag."
+answer = "omarchy font --help"
+accept = ['^omarchy font (--help|-h)$']
+explain = "Every group answers `--help` the same way. The next lesson uses `font` and `theme` for real."
