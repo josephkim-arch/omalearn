@@ -14,9 +14,9 @@ quizzes that explain why, an arcade, and a small robot named Oma who believes in
 
 <br>
 
-<a href="https://github.com/verified-human-42/omalearn/releases/download/v0.2.0/omalearn-intro.mp4"><img src="docs/media/demo.webp" width="880" alt="omalearn in motion: the boot sequence, Oma, a lesson, the arcade, easter eggs and live theme switching"></a>
+<a href="https://github.com/josephkim-arch/omalearn/releases/download/v0.2.0/omalearn-intro.mp4"><img src="docs/media/demo.webp" width="880" alt="omalearn in motion: the boot sequence, Oma, a lesson, the arcade, easter eggs and live theme switching"></a>
 
-<sub>Highlights. The full intro, with sound (66 s): <a href="https://github.com/verified-human-42/omalearn/releases/download/v0.2.0/omalearn-intro.mp4">omalearn-intro.mp4</a></sub>
+<sub>Highlights. The full intro, with sound (66 s): <a href="https://github.com/josephkim-arch/omalearn/releases/download/v0.2.0/omalearn-intro.mp4">omalearn-intro.mp4</a></sub>
 
 <br>
 
@@ -35,7 +35,7 @@ Omarchy gives you a beautiful desktop and a terminal. omalearn teaches you what 
 ## Install
 
 ```sh
-git clone https://github.com/verified-human-42/omalearn
+git clone https://github.com/josephkim-arch/omalearn
 cd omalearn
 bash scripts/install.sh
 ```

@@ -36,6 +36,6 @@ Terminal tutor for the Omarchy (Arch + Hyprland) command line, beginner → inte
 ## Rules
 
 - Source only in this Dropbox folder: build output goes to `~/.local/bin` or `~/.cache`, never here. No symlinks (Windows sync).
-- Public repo (github.com/verified-human-42/omalearn, MIT). Commit as `verified-human-42 <263787421+verified-human-42@users.noreply.github.com>` (repo-local config). Never commit personal paths, host names or emails; raw captures keep a same-length header (`replay.mjs` slices by byte offset).
+- Public repo (github.com/josephkim-arch/omalearn, MIT). Commit as `josephkim-arch <263787421+josephkim-arch@users.noreply.github.com>` (repo-local config). Never commit personal paths, host names or emails; raw captures keep a same-length header (`replay.mjs` slices by byte offset).
 - Lesson facts must come from this machine's `--help`/`man`, not memory. `explore` commands must be read-only.
 - Sandbox state lives in `~/.cache/omalearn/sandbox/<lesson-id>`; never point checks or setup outside the sandbox home.
