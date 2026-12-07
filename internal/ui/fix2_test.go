@@ -12,9 +12,9 @@ import (
 	"charm.land/lipgloss/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/mascot"
-	"omalearn/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
 )
 
 // Round 2: #uiverify-2 items 27-32 and #fun-3's quiz pool.

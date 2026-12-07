@@ -11,10 +11,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/sandbox"
-	"omalearn/internal/sound"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 func keyCode(code rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: code} }

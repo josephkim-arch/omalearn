@@ -11,7 +11,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 type Mood int

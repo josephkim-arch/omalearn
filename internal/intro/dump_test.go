@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // FXDUMP=<dir> writes intro frames (ANSI) at fixed timestamps for eyeballing.

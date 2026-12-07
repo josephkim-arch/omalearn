@@ -12,7 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // Preview harness: hosts eggs the way the lesson view's practice shell will.

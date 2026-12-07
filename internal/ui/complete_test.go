@@ -12,9 +12,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/sound"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 func newCompleteApp(t *testing.T, w, h int) *App {

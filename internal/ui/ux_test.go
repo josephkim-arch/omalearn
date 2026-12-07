@@ -19,10 +19,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/progress"
-	"omalearn/internal/sandbox"
-	"omalearn/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
 )
 
 // hasButton: the card's button reads "<key> label".

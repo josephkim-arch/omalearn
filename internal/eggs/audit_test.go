@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"omalearn/internal/mascot"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // EGGAUDIT=1 go test -run Audit -v ./internal/eggs

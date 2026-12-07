@@ -10,7 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // flashRoom is how wide a flash can be at 60 columns, the smallest

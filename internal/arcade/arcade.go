@@ -22,8 +22,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // Info describes a game for menus.

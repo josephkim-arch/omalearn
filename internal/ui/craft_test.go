@@ -8,8 +8,8 @@ import (
 	"charm.land/lipgloss/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/progress"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 func TestFitText(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // emojiProne lists runes with the Unicode Emoji property that some terminals

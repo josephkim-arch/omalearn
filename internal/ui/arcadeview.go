@@ -9,10 +9,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"omalearn/internal/arcade"
-	"omalearn/internal/mascot"
-	"omalearn/internal/progress"
-	"omalearn/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/arcade"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
 )
 
 // arcadeView is the game picker (scrArcade) and the running game (scrGame).

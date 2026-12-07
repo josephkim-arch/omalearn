@@ -7,8 +7,8 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/mascot"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // ---- sl: DHH rides a little steam train across the panel ----

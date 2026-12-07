@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"omalearn/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
 )
 
 func TestCmdSearchRanking(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"omalearn/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
 )
 
 func openBox(t *testing.T) *Box {

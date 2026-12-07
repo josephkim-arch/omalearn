@@ -11,8 +11,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
 )
 
 func TestWhyNoSpoilers(t *testing.T) {

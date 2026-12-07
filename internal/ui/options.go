@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"omalearn/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
 )
 
 // optionsView edits progress.Settings; every change is saved at once.

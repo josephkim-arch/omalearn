@@ -12,10 +12,10 @@ import (
 	"charm.land/lipgloss/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/mascot"
-	"omalearn/internal/progress"
-	"omalearn/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
 )
 
 const (

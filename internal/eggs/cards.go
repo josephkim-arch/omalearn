@@ -7,8 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/mascot"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 func fg(hex string, bold bool, s string) string { return fgc(col(hex), bold, s) }

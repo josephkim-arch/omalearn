@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"omalearn/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
 )
 
 func TestCompleteLineSymlinkEscape(t *testing.T) {

@@ -15,14 +15,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"omalearn/internal/eggs"
-	"omalearn/internal/fx"
-	"omalearn/internal/lesson"
-	"omalearn/internal/mascot"
-	"omalearn/internal/progress"
-	"omalearn/internal/sandbox"
-	"omalearn/internal/sound"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/eggs"
+	"github.com/josephkim-arch/omalearn/v2/internal/fx"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // sleepAfter is how long the lesson mascot waits for input before dozing off.

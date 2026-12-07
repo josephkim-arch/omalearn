@@ -13,11 +13,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/arcade"
-	"omalearn/internal/lesson"
-	"omalearn/internal/progress"
-	"omalearn/internal/sandbox"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/arcade"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // Tests never touch the real progress file or sandboxes, and never execute

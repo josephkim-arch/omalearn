@@ -6,7 +6,7 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // Effect is a stateful animation advanced by Step and drawn onto a canvas.

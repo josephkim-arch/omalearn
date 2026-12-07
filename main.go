@@ -13,16 +13,16 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/progress"
-	"omalearn/internal/sandbox"
-	"omalearn/internal/ui"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/ui"
 )
 
 //go:embed lessons
 var lessonsFS embed.FS
 
-var version = "2.0.0"
+var version = "2.0.1"
 
 // options are the parsed command-line flags.
 type options struct {

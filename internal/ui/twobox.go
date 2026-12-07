@@ -13,7 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
 )
 
 // airy: from 24 rows up there is a blank row between the two boxes and

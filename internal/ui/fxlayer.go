@@ -15,7 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/fx"
+	"github.com/josephkim-arch/omalearn/v2/internal/fx"
 )
 
 const (

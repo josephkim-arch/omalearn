@@ -34,15 +34,25 @@ Omarchy gives you a beautiful desktop and a terminal. omalearn teaches you what 
 
 ## Install
 
+**With Go:**
+
+```sh
+go install github.com/josephkim-arch/omalearn/v2@latest
+```
+
+**Or from source (with Omarchy app-launcher entry):**
+
 ```sh
 git clone https://github.com/josephkim-arch/omalearn
 cd omalearn
 bash scripts/install.sh
 ```
 
+Prebuilt Linux binaries (`amd64` / `arm64`) are also attached on [Releases](https://github.com/josephkim-arch/omalearn/releases/latest).
+
 Then press <kbd>Super</kbd> <kbd>Space</kbd> and type **omalearn**, or run `omalearn` in a terminal.
 
-The installer builds `~/.local/bin/omalearn` and adds an app-launcher entry (`--no-launcher` skips it). It needs Go (`omarchy-install-dev-env go`) and bubblewrap (`sudo pacman -S bubblewrap`).
+The installer builds `~/.local/bin/omalearn` and adds an app-launcher entry (`--no-launcher` skips it). Practice steps need `bubblewrap` (`sudo pacman -S bubblewrap`), and building from source needs Go (`omarchy-install-dev-env go`).
 
 ## A tour
 

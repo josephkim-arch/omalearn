@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/progress"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // Simulated players with human timing, to find realistic score ranges.

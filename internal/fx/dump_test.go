@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // FXDUMP=<dir> writes effect frames (ANSI) for eyeballing; FXLIGHT=1 uses

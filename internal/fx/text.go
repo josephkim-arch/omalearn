@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // ColorFunc colours a cell of a w×h block.

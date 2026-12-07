@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"omalearn/internal/arcade"
-	"omalearn/internal/lesson"
-	"omalearn/internal/mascot"
-	"omalearn/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/arcade"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/mascot"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
 )
 
 func TestMainMenuSequentialNavigation(t *testing.T) {

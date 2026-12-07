@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"omalearn/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
 )
 
 // Ranking tiers for command search (lower is better).

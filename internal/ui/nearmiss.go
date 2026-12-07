@@ -6,8 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
 )
 
 var curricWordsCache sync.Map // map[*lesson.Curriculum]map[string]bool

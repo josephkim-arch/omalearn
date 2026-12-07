@@ -12,8 +12,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"omalearn/internal/fx"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/fx"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // Options configure the sequence.

@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"omalearn/internal/progress"
-	"omalearn/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
 )
 
 func newAudioApp(t *testing.T, introMode string) *App {

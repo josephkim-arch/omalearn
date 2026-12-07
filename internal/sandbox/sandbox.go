@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"omalearn/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/sound"
+	"github.com/josephkim-arch/omalearn/v2/internal/sound"
 )
 
 const shellHistCap = 200

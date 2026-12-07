@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
 )
 
 var dockSizes = [][2]int{{60, 18}, {70, 20}, {80, 24}, {100, 30}, {120, 24}, {120, 36}, {140, 52}, {180, 50}}

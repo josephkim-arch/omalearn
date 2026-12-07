@@ -8,7 +8,7 @@ import (
 	"math"
 	"strings"
 
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // Hex parses "#rrggbb" or "#rgb" into a colour. Invalid input yields nil.

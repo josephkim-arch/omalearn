@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 // The UI calls Match on every practice-shell line before running it, so an

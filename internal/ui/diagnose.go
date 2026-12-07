@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"omalearn/internal/lesson"
-	"omalearn/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
 )
 
 // exploreHeads are common read-only / inspection commands learners use while

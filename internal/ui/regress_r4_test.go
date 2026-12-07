@@ -10,12 +10,12 @@ import (
 
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"omalearn/internal/eggs"
-	"omalearn/internal/fx"
-	"omalearn/internal/lesson"
-	"omalearn/internal/progress"
-	"omalearn/internal/sandbox"
-	"omalearn/internal/theme"
+	"github.com/josephkim-arch/omalearn/v2/internal/eggs"
+	"github.com/josephkim-arch/omalearn/v2/internal/fx"
+	"github.com/josephkim-arch/omalearn/v2/internal/lesson"
+	"github.com/josephkim-arch/omalearn/v2/internal/progress"
+	"github.com/josephkim-arch/omalearn/v2/internal/sandbox"
+	"github.com/josephkim-arch/omalearn/v2/internal/theme"
 )
 
 func hasSweepItem(a *App) bool {
