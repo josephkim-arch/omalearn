@@ -48,21 +48,9 @@ desc = "Bash's help for its builtins (cd, export, jobs, ...), which have no man 
 example = "help cd"
 
 [[step]]
-kind = "read"
-prompt = """
-`man` shows its pages in a pager (`less`). Keys inside it:
-
-- `Space` / `b`: page down / up
-- `/word`: search forward, `n` next match, `N` previous
-- `g` / `G`: top / bottom
-- `q`: quit
-
-Pages live in numbered sections. `passwd` is both a command (section 1) and a file format (section 5), so `man 5 passwd` picks the file format. In this sandbox the pager is turned off and pages print straight to the screen.
-"""
-
-[[step]]
 kind = "do"
 prompt = "Using `ls`'s own short help, find the option that sorts by modification time."
+note = "Every command documents itself: `--help` for a quick summary, `man CMD` for the full page (`Space`/`b` page, `g`/`G` top/bottom, `q` quit)."
 hint = "Almost every program accepts a long option that prints usage. Look for *sort by time*."
 answer = "ls --help"
 explain = "It's `-t`: `ls -lt` lists newest first. Add `-r` to reverse the order."
@@ -83,11 +71,18 @@ choices = [
   "Press d",
 ]
 correct = 1
-explain = "`/` searches forward in `less` (and in vim). Press `n` for the next match."
+why = [
+  "Ctrl+F is a browser shortcut; in less it scrolls forward a full page.",
+  "",
+  "less has no :find command — its : actions handle files and quitting, not search.",
+  "In less, d scrolls down half a screen — it does not search for --delete.",
+]
+explain = "`/` searches forward in `less` (and vim); press `n` for the next match, `N` for previous, `q` to quit."
 
 [[step]]
 kind = "do"
 prompt = "Open the manual for the `passwd` *file format*, not the `passwd` command."
+note = "Pages live in numbered sections: 1 commands, 5 file formats, 8 admin. In this sandbox the pager is off so pages print straight out."
 hint = "Put the section number before the page name."
 answer = "man 5 passwd"
 explain = "Section 5 documents config files and formats. `man -k passwd` searches page names and descriptions when you don't know the section."
@@ -106,17 +101,9 @@ accept = ['^tldr tar$']
 explain = "tldr downloads its pages on first use, so it needs the network once (`tldr --update`). It's installed on Omarchy."
 
 [[step]]
-kind = "read"
-prompt = """
-Two keyboard habits save most of your typing:
-
-- **Tab** completes command and file names. If nothing happens, more than one name matches: press Tab again to list them, or type a few more letters.
-- **History**: `Up`/`Down` step through previous commands. `Ctrl+R` searches history as you type; press `Ctrl+R` again for older matches, `Enter` to run, `Esc` to edit first. `history` lists everything with numbers, and `!!` repeats the last command.
-"""
-
-[[step]]
 kind = "quiz"
 prompt = "You ran a long `rsync` command yesterday. What's the fastest way to get it back?"
+note = "Bash saves past commands in `~/.bash_history`: `Up`/`Down` step, `!!` repeats the last one, and `Ctrl+R` reverse-searches history."
 choices = [
   "Ctrl+R, type rsync",
   "Press Up until it appears",
@@ -124,11 +111,18 @@ choices = [
   "Open ~/.bash_history in an editor",
 ]
 correct = 0
-explain = "`Ctrl+R` searches the whole history by substring. `!!` only repeats the very last command."
+why = [
+  "",
+  "Up steps back one command at a time — slow when the command is from yesterday.",
+  "!! expands to only the single previous command, not one from yesterday.",
+  "Slow to copy from, and ~/.bash_history misses commands from shells still open.",
+]
+explain = "`Ctrl+R` searches your whole history as you type (press `Ctrl+R` again for older matches, `Enter` runs, `Esc` edits). `Up`/`Down` step one by one, `history` lists all with numbers, and `!!` repeats only the last command."
 
 [[step]]
 kind = "do"
 prompt = "Find out what kind of command `cd` is, then read its built-in help."
+note = "`type NAME` tells if a command is an alias, builtin, or binary. Shell builtins have no man page — read them with `help NAME`."
 hint = "One command tells you what a name is; another shows bash's help for builtins. Run both."
 answer = "type cd; help cd"
 explain = "`cd` is a shell builtin: it has to be, because a separate program can't change your shell's directory. That's why `man cd` finds nothing useful."

@@ -41,7 +41,8 @@ func plain(s string) string { return xansi.Strip(s) }
 // squash collapses whitespace and panel borders so wrapped text can be
 // searched for.
 func squash(s string) string {
-	s = strings.NewReplacer("│", " ", "╭", " ", "╮", " ", "╰", " ", "╯", " ", "─", " ").Replace(plain(s))
+	s = strings.NewReplacer("│", " ", "╭", " ", "╮", " ", "╰", " ", "╯", " ", "─", " ", "├", " ", "┤", " ",
+		"┏", " ", "┓", " ", "┗", " ", "┛", " ", "┃", " ", "━", " ", "┌", " ", "┐", " ", "└", " ", "┘", " ", "▌", " ", "▎", " ").Replace(plain(s))
 	return strings.Join(strings.Fields(s), " ")
 }
 
@@ -154,81 +155,43 @@ func stepWhere(t *testing.T, kind string, ok func(*lesson.Step) bool) (*lesson.L
 
 func TestExplainShownBeforeNext(t *testing.T) {
 	hasExplain := func(s *lesson.Step) bool { return strings.TrimSpace(s.Explain) != "" }
-	tested := 0
-	for _, kind := range []string{"read", "explore"} {
-		l, i, ok := stepWhere(t, kind, hasExplain)
-		if !ok {
-			continue
-		}
-		tested++
-		a := newApp(t, 100, 30, nil)
-		a.openLesson(l)
-		a.ls.enter(a, i)
-		a.Update(prepDoneMsg{step: i})
-		a.Update(exploreDoneMsg{step: i, out: "out"})
-		a.Update(key("enter"))
-		if a.ls.step != i || !a.ls.solved {
-			t.Fatalf("%s %s step %d: first enter moved on (step %d) instead of showing the explanation", kind, l.ID, i+1, a.ls.step)
-		}
-		words := strings.Fields(firstLine(l.Steps[i].Explain))
-		want := strings.Join(words[:min(3, len(words))], " ")
-		if f := squash(a.render()); !strings.Contains(f, want) {
-			t.Errorf("%s %s step %d: explanation %q not on screen", kind, l.ID, i+1, want)
-		}
-		a.Update(key("enter"))
-		if a.ls.step != i+1 {
-			t.Fatalf("%s: second enter did not continue", kind)
-		}
+	l, i, ok := stepWhere(t, "explore", hasExplain)
+	if !ok {
+		t.Fatal("no explore step with an explanation")
 	}
-	if tested == 0 {
-		t.Fatal("no read/explore step with an explanation")
+	a := newApp(t, 100, 30, nil)
+	a.openLesson(l)
+	a.ls.enter(a, i)
+	a.Update(prepDoneMsg{step: i})
+	a.Update(exploreDoneMsg{step: i, out: "out"})
+	// Explore shows its explanation immediately alongside output (zero double-Enter).
+	words := strings.Fields(firstLine(l.Steps[i].Explain))
+	want := strings.Join(words[:min(3, len(words))], " ")
+	if f := squash(a.render()); !strings.Contains(f, want) {
+		t.Errorf("explore %s step %d: explanation %q not visible with output", l.ID, i+1, want)
 	}
-	// no explanation: one enter continues
-	if l, i, ok := stepWhere(t, "read", func(s *lesson.Step) bool { return !hasExplain(s) }); ok {
-		a := newApp(t, 100, 30, nil)
-		a.openLesson(l)
-		a.ls.enter(a, i)
-		a.Update(prepDoneMsg{step: i})
-		if a.ls.atIntro && !a.ls.stepInView() {
-			a.Update(key("enter")) // scrolls from the intro to the step (#27)
-		}
-		a.Update(key("enter"))
-		if a.ls.step != i+1 {
-			t.Fatalf("read step without explain should continue on one enter (step %d)", a.ls.step)
-		}
+	a.Update(key("enter"))
+	if a.ls.step != i+1 || !a.st.StepDone(l.ID, i) {
+		t.Fatalf("explore: single enter did not complete and advance (step %d, done %v)", a.ls.step, a.st.StepDone(l.ID, i))
 	}
 }
 
-// ── MUST 3: effects off shows achievements next to the xp note ────
+// ── MUST 3: no XP or achievement clutter in UI ───────────────────
 
-func TestEffectsOffAchievementNote(t *testing.T) {
+func TestEffectsOffNoXPOrAchievements(t *testing.T) {
 	a := newApp(t, 100, 30, func(st *progress.State) { st.Settings.Effects = false })
 	l, i := findStep(t, "quiz")
 	a.openLesson(l)
 	a.ls.enter(a, i)
 	a.Update(prepDoneMsg{step: i})
-	before := a.st.UnlockedCount()
 	for d, oi := range a.ls.order {
 		if oi == l.Steps[i].Correct {
 			a.Update(key(fmt.Sprint(d + 1)))
 		}
 	}
-	if a.st.UnlockedCount() == before {
-		t.Fatal("expected the first step to unlock an achievement")
-	}
-	var title string
-	for _, ach := range progress.Achievements {
-		if a.st.Unlocked(ach.ID) {
-			title = ach.Title
-			break
-		}
-	}
-	foot := plain(strings.Split(a.render(), "\n")[29])
-	if !strings.Contains(foot, fmt.Sprintf("+%d xp", progress.XPQuiz)) {
-		t.Errorf("xp note missing: %q", foot)
-	}
-	if !strings.Contains(foot, "achievement: "+title) {
-		t.Errorf("achievement %q not shown: %q", title, foot)
+	frame := plain(a.render())
+	if strings.Contains(frame, " xp") || strings.Contains(frame, "achievement:") {
+		t.Errorf("XP or achievement leaked into UI:\n%s", frame)
 	}
 }
 
@@ -244,11 +207,11 @@ func TestResizeKeepsStepInView(t *testing.T) {
 				a.openLesson(l)
 				a.ls.enter(a, i)
 				a.Update(prepDoneMsg{step: i})
-				want := fmt.Sprintf("STEP %d/%d", i+1, len(l.Steps))
+				a.Update(exploreDoneMsg{step: i, out: strings.Repeat("output\n", 60)})
 				for _, sz := range [][2]int{{80, 24}, {60, 18}, {120, 40}, {60, 18}} {
 					a.Update(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
-					if f := plain(a.render()); !strings.Contains(f, want) {
-						t.Errorf("%s step %d at %dx%d: step heading scrolled out of view", l.ID, i+1, sz[0], sz[1])
+					if !stepVisible(a) {
+						t.Errorf("%s step %d at %dx%d: step label or task out of view:\n%s", l.ID, i+1, sz[0], sz[1], plain(a.render()))
 						n++
 					}
 				}
@@ -418,9 +381,17 @@ func contrastTour(t *testing.T, name string, w, h int) {
 	}
 	settle(t, a)
 	check("home")
+	a.openTracks()
+	check("tracks")
 	a.focusL = true
-	check("home lessons")
-	for _, kind := range []string{"read", "do", "type", "quiz", "explore"} {
+	check("tracks lessons")
+	// Inline Continue / Start fresh chooser
+	l0 := a.curTrack().Lessons[0]
+	a.st.Done[l0.ID] = []bool{true}
+	a.launchModal = true
+	check("tracks launch chooser")
+	a.launchModal = false
+	for _, kind := range []string{"do", "type", "quiz", "explore"} {
 		l, i := findStepWith(t, kind, func(s *lesson.Step) bool { return s.Hint != "" || (kind != "do" && kind != "type") })
 		a.openLesson(l)
 		a.ls.enter(a, i)
@@ -428,15 +399,44 @@ func contrastTour(t *testing.T, name string, w, h int) {
 		a.Update(exploreDoneMsg{step: i, out: "total 0\ndrwxr-xr-x 2 learner learner 40 Dec  1 10:00 photos"})
 		settle(t, a)
 		check("lesson " + kind)
+		switch kind {
+		case "type":
+			a.ls.input.SetValue("nope")
+			a.Update(key("enter"))
+			a.fx.items = nil
+			check("lesson type wrong")
+		case "do":
+			a.Update(runDoneMsg{res: sandbox.Result{Command: "true"}})
+			check("lesson do neutral")
+		}
 		a.ls.showHint, a.ls.showAnswer = true, true
 		a.ls.refresh(a)
 		check("lesson " + kind + " hint+answer")
 		if kind == "quiz" {
-			a.ls.quizPicked = (a.ls.quizSel + 1) % len(a.ls.order)
+			picked := 0
+			for row, orig := range a.ls.order {
+				if orig != a.ls.cur().Correct {
+					a.Update(key(strconv.Itoa(row + 1)))
+					picked++
+					if picked == 2 {
+						break
+					}
+				}
+			}
 			a.ls.refresh(a)
 			check("lesson quiz picked")
 		}
 		if kind == "do" {
+			a.addShellHist("ls projects/site")
+			a.Update(key("ctrl+r"))
+			typeText(a, "site")
+			check("lesson do rs match")
+			typeText(a, "x")
+			check("lesson do rs failed")
+			a.Update(key("ctrl+g"))
+			a.ls.comps = []string{"pwd", "notes/", "paccache", "+3 more"}
+			check("lesson do comps")
+			a.ls.clearComps()
 			a.Update(runDoneMsg{res: sandbox.Result{Command: "ls -la", Output: "file\n", Code: 1}})
 			a.Update(runDoneMsg{res: sandbox.Result{Command: "sleep 20", Output: "", Code: 124, TimedOut: true}})
 			check("lesson do output")
@@ -445,6 +445,21 @@ func contrastTour(t *testing.T, name string, w, h int) {
 		settle(t, a)
 		check("lesson " + kind + " solved")
 	}
+	// every Guide tab (including Briefing tab 1)
+	a.openLesson(a.cur.Lesson("basics-03-help"))
+	a.Update(prepDoneMsg{step: 0})
+	settle(t, a)
+	for _, tab := range []string{"1", "2", "3", "4"} {
+		a.Update(key("alt+g"))
+		a.Update(key(tab))
+		check("guide tab " + tab)
+		a.Update(key("esc"))
+	}
+	a.Update(key("alt+g"))
+	a.Update(key("3"))
+	a.Update(key("down"))
+	check("guide steps cursor")
+	a.Update(key("esc"))
 	// lesson intros and steps with emphasis, code spans and code blocks
 	for _, id := range []string{"basics-03-help", "text-03-search", "git-01-first-repo"} {
 		if l := a.cur.Lesson(id); l != nil {
@@ -455,7 +470,6 @@ func contrastTour(t *testing.T, name string, w, h int) {
 				a.Update(exploreDoneMsg{step: i, out: "ok"})
 				a.ls.showHint, a.ls.showAnswer = true, true
 				a.ls.refresh(a)
-				a.ls.content.GotoTop()
 				settle(t, a)
 				check(fmt.Sprintf("%s step %d", id, i+1))
 			}
@@ -466,11 +480,10 @@ func contrastTour(t *testing.T, name string, w, h int) {
 	a.fx.banners = nil
 	settle(t, a)
 	check("done")
-	a.held = &heldCeleb{lesson: "A Lesson", track: "A Track", level: 7}
+	a.held = &heldCeleb{lesson: "A Lesson", track: "A Track"}
 	a.flushHeld()
 	a.fx.items = nil
-	a.achieve(progress.Achievements[:1])
-	a.toast("EASTER EGG", "\U000F0AAF", "easter egg found (1/30)", "+5 xp", a.sty.magenta)
+	a.toast("EASTER EGG", "\U000F0AAF", "easter egg found (1/30)", "sl", a.sty.magenta)
 	a.advance(time.Second)
 	a.fx.items = nil
 	check("done banner+toast")
@@ -495,10 +508,6 @@ func contrastTour(t *testing.T, name string, w, h int) {
 	check("cheats")
 	a.openArcade()
 	check("arcade")
-	a.openTrophies()
-	check("trophies")
-	a.tv.focus = 1
-	check("trophies stats")
 	a.openOptions()
 	check("options")
 }
@@ -540,93 +549,139 @@ func TestFrameContrastSmall(t *testing.T) {
 	}
 }
 
-// Footer notes: one Update's notes show together (achievements last); a
-// later note replaces plain notes but never drops an unseen achievement.
+// Footer notes: one Update's notes show together; a later Update replaces them
+// and expiry drains the queue cleanly.
 func TestNoteQueue(t *testing.T) {
 	a := newApp(t, 60, 18, func(st *progress.State) { st.Settings.Effects = false })
 	a.seq++
-	a.achieve(progress.Achievements[:3])
-	a.flash("+10 xp")
-	if !strings.HasPrefix(a.note, "+10 xp · achievement: ") {
-		t.Fatalf("note %q", a.note)
-	}
-	if lipglossWidth(a.note) > 56 || a.noteShown == len(a.notes) {
-		t.Fatalf("three achievements should not all fit in a 60-column footer: %q", a.note)
+	a.flash("note one")
+	a.flash("note two")
+	if a.note != "note one · note two" {
+		t.Fatalf("same-Update notes = %q", a.note)
 	}
 	a.seq++
 	a.flash("sandbox reset")
-	if a.note != "sandbox reset · achievement: "+progress.Achievements[0].Title || len(a.notes) != 4 {
-		t.Fatalf("achievements dropped by a later note: %q (%d queued)", a.note, len(a.notes))
+	if a.note != "sandbox reset" || len(a.notes) != 1 {
+		t.Fatalf("later note did not replace: %q (%d queued)", a.note, len(a.notes))
 	}
-	var seen []string
-	for i := 0; len(a.notes) > 0 && i < 10; i++ {
-		seen = append(seen, a.note)
-		a.Update(noteExpire{a.noteGen})
-	}
-	all := strings.Join(seen, " | ")
-	for _, ach := range progress.Achievements[:3] {
-		if !strings.Contains(all, "achievement: "+ach.Title) {
-			t.Errorf("%s never shown: %s", ach.Title, all)
-		}
-	}
+	a.Update(noteExpire{a.noteGen})
 	if a.note != "" {
-		t.Errorf("note left after the queue drained: %q", a.note)
+		t.Errorf("note left after expiry: %q", a.note)
 	}
 }
 
-func lipglossWidth(s string) int { return xansi.StringWidth(s) }
-
 // ── NITs ──────────────────────────────────────────────────────────
 
-// NIT 1: in a wide lesson a toast covers the lesson panel, not the terminal.
+// NIT 1: on a lesson a toast never covers the card or its progress rail:
+// under the card at 120×40, and in the right margin at 175×40.
 func TestToastOverLessonPanel(t *testing.T) {
+	// 120×40: card is centred 80 cols wide; toast fits under the card without
+	// touching any row from the progress rail through the card's bottom border.
 	a := newApp(t, 120, 40, nil)
 	openDo(t, a)
 	settle(t, a)
 	before := strings.Split(plain(a.View().Content), "\n")
-	a.toast("ACHIEVEMENT", "*", "Toast Title Here", "a description", a.sty.yellow)
+	a.toast("EASTER EGG", "*", "Toast Title Here", "a description", a.sty.yellow)
 	a.advance(time.Second)
 	after := strings.Split(plain(a.View().Content), "\n")
-	lw := a.ls.lw
+	r := a.ls.cardRect
 	found := false
 	for y := range after {
 		if strings.Contains(after[y], "Toast Title Here") {
 			found = true
+			if y <= r[1]+r[3]-1 {
+				t.Errorf("120x40: toast drawn at row %d, want under card (bottom %d)", y, r[1]+r[3]-1)
+			}
 		}
-		if xansi.Cut(after[y], lw, 120) != xansi.Cut(before[y], lw, 120) {
-			t.Fatalf("row %d: toast drawn over the terminal panel:\n%s", y, after[y])
+		if y >= a.ls.railY && y <= r[1]+r[3]-1 {
+			if xansi.Cut(after[y], r[0], r[0]+r[2]) != xansi.Cut(before[y], r[0], r[0]+r[2]) {
+				t.Fatalf("120x40 row %d: toast overlapped card/rail:\n%s", y, after[y])
+			}
 		}
 	}
 	if !found {
-		t.Fatal("toast not drawn")
+		t.Fatal("120x40: toast not drawn")
+	}
+
+	// 175×40: wide enough for the right margin (x >= cardRect.x+cardRect.w+1).
+	b := newApp(t, 175, 40, nil)
+	openDo(t, b)
+	settle(t, b)
+	before = strings.Split(plain(b.View().Content), "\n")
+	b.toast("EASTER EGG", "*", "Toast Title Here", "a description", b.sty.yellow)
+	b.advance(time.Second)
+	after = strings.Split(plain(b.View().Content), "\n")
+	r = b.ls.cardRect
+	found = false
+	for y := range after {
+		if xansi.Cut(after[y], r[0], r[0]+r[2]) != xansi.Cut(before[y], r[0], r[0]+r[2]) {
+			t.Fatalf("175x40 row %d: toast touched card columns:\n%s", y, after[y])
+		}
+		if idx := strings.Index(after[y], "Toast Title Here"); idx >= 0 {
+			found = true
+			col := xansi.StringWidth(after[y][:idx])
+			if col < r[0]+r[2]+1 {
+				t.Errorf("175x40 row %d: toast text at col %d, want >= %d", y, col, r[0]+r[2]+1)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("175x40: toast not drawn")
 	}
 }
 
-// NIT 2: the lesson footer offers only what the step's state allows.
+// NIT 2: the lesson footer offers only what the step's state allows (the
+// card's button says what enter does).
 func TestLessonFooterFollowsState(t *testing.T) {
 	a := newApp(t, 200, 40, nil)
-	foot := func() string { return plain(strings.Split(a.render(), "\n")[39]) }
+	foot := func() string { return footerOf(a) }
 	openDo(t, a)
-	if f := foot(); !strings.Contains(f, "enter run") || !strings.Contains(f, "alt+a answer") {
+	if f := foot(); !strings.Contains(f, "alt+h hint") || strings.Contains(f, "alt+a") || strings.Contains(f, "enter") || !strings.HasSuffix(strings.TrimSpace(f), "esc home") {
 		t.Fatalf("do footer: %q", f)
 	}
+	if !hasButton(a, "enter", "Run") {
+		t.Errorf("do button:\n%s", plain(a.render()))
+	}
+	a.Update(key("alt+h"))
+	if f := foot(); !strings.Contains(f, "alt+a answer") || strings.Contains(f, "alt+h") {
+		t.Errorf("do footer after the hint: %q", f)
+	}
 	a.ls.solve(a)
-	if f := foot(); !strings.Contains(f, "enter continue") || strings.Contains(f, "enter run") || strings.Contains(f, "answer") || strings.Contains(f, "hint") {
+	if f := foot(); strings.Contains(f, "answer") || strings.Contains(f, "hint") || strings.Contains(f, "tab complete") {
 		t.Errorf("solved do footer: %q", f)
+	}
+	if !hasButton(a, "enter", "Continue") {
+		t.Errorf("solved do button:\n%s", plain(a.render()))
 	}
 	l, i := findStep(t, "quiz")
 	a.openLesson(l)
 	a.ls.enter(a, i)
+	a.Update(prepDoneMsg{step: i})
+	if f := foot(); !strings.Contains(f, "↑↓ move") || !strings.Contains(f, "alt+a answer") || strings.Contains(f, "alt+h") {
+		t.Errorf("quiz footer: %q", f)
+	}
 	a.ls.solve(a)
-	if f := foot(); !strings.Contains(f, "enter continue") || strings.Contains(f, "pick") {
+	if f := foot(); strings.Contains(f, "move") || strings.Contains(f, "answer") || !hasButton(a, "enter", "Continue") {
 		t.Errorf("solved quiz footer: %q", f)
 	}
 	l, i = findStep(t, "explore")
 	a.openLesson(l)
 	a.ls.enter(a, i)
+	a.Update(prepDoneMsg{step: i}) // while the sandbox is prepared only alt+g and esc work
 	a.Update(exploreDoneMsg{step: i, out: "x"})
 	if f := foot(); strings.Contains(f, "alt+h") || strings.Contains(f, "alt+a") {
 		t.Errorf("explore footer offers a hint/answer it hasn't: %q", f)
+	}
+	// long output: ↑↓ scrolls it before and after the step is done
+	a.Update(exploreDoneMsg{step: i, out: strings.Repeat("line\n", 80)})
+	a.render()
+	if f := foot(); !strings.Contains(f, "↑↓ scroll output") {
+		t.Errorf("explore with long output: %q", f)
+	}
+	a.ls.solve(a)
+	a.render()
+	if f := foot(); !strings.Contains(f, "↑↓ scroll output") {
+		t.Errorf("solved explore with long output: %q", f)
 	}
 }
 
@@ -644,14 +699,12 @@ func TestOneKeySeparator(t *testing.T) {
 		foots("home")
 		openDo(t, a)
 		foots("lesson")
-		a.flash("+10 xp")
+		a.flash("sandbox reset")
 		foots("lesson with note")
 		a.openReview()
 		foots("review")
 		a.openArcade()
 		foots("arcade")
-		a.openTrophies()
-		foots("trophies")
 		a.openOptions()
 		foots("options")
 	}
@@ -672,6 +725,7 @@ func TestQuizWrongLine(t *testing.T) {
 	a := newApp(t, 120, 40, nil)
 	a.openLesson(l)
 	a.ls.enter(a, i)
+	a.Update(prepDoneMsg{step: i})
 	for d, oi := range a.ls.order {
 		if oi != l.Steps[i].Correct {
 			a.Update(key(fmt.Sprint(d + 1)))
@@ -773,15 +827,15 @@ func TestArcadeQuitEarnsNothing(t *testing.T) {
 		at = at.Add(frameDur)
 		s.Update(animTick{at: at})
 	}
-	if f := squash(xansi.Strip(s.View().Content)); !strings.Contains(f, "quit · 13000 not kept") || !strings.Contains(f, "score and xp.") {
+	if f := squash(xansi.Strip(s.View().Content)); !strings.Contains(f, "quit · 13000 not kept") || !strings.Contains(f, "keep its score.") {
 		t.Errorf("60x18 toast cut:\n%s", f)
 	}
-	// the same score from a finished round pays
+	// the same score from a finished round is kept
 	a.av.launch(a)
 	a.av.game = &fakeGame{res: arcade.Result{Game: "sprint", Score: progress.GameGoals["sprint"], Summary: "done"}}
 	a.Update(key("x"))
-	if a.st.XP <= xp {
-		t.Error("finished round earned nothing")
+	if a.st.BestScore("sprint") != progress.GameGoals["sprint"] {
+		t.Error("finished round did not record best score")
 	}
 }
 
@@ -791,7 +845,7 @@ func TestQuizChoicesMarkdown(t *testing.T) {
 	a := newApp(t, 120, 40, nil)
 	a.openLesson(l)
 	a.ls.enter(a, i)
-	if f := plain(a.ls.rightPanel(a)); strings.Contains(f, "`") {
+	if f := plain(a.render()); strings.Contains(f, "`") {
 		t.Errorf("literal backticks in quiz choices:\n%s", f)
 	}
 	a.st.Cards[lesson.CardID(l, i)] = &progress.Card{Box: 1, Due: "2000-01-01"}
@@ -828,7 +882,8 @@ func TestDoneComboIsSession(t *testing.T) {
 }
 
 // NIT 11: the lesson banner over the done box covers it edge to edge: no
-// double border, no text fragments beside it.
+// double border, no text fragments beside it, no blanked seam above/below on
+// tall boxes, and intact banner borders when overhanging.
 func TestBannerCoversDoneBox(t *testing.T) {
 	for _, sz := range [][2]int{{120, 40}, {70, 20}, {100, 30}} {
 		a := newApp(t, sz[0], sz[1], nil)
@@ -840,7 +895,10 @@ func TestBannerCoversDoneBox(t *testing.T) {
 		a.fx.items = nil
 		a.advance(time.Second)
 		a.fx.items = nil
-		for y, row := range strings.Split(plain(a.View().Content), "\n") {
+		rows := strings.Split(plain(a.View().Content), "\n")
+		dr := a.ls.doneRect
+		bTop, bBot := -1, -1
+		for y, row := range rows {
 			if strings.Contains(row, "││") {
 				t.Errorf("%dx%d row %d: double border: %q", sz[0], sz[1], y, row)
 			}
@@ -851,6 +909,47 @@ func TestBannerCoversDoneBox(t *testing.T) {
 			if i := strings.Index(row, "│"); i > 0 && strings.TrimSpace(row[:i]) != "" && y > 0 && y < sz[1]-1 {
 				t.Errorf("%dx%d row %d: text beside the box: %q", sz[0], sz[1], y, row)
 			}
+			if y > dr[1] && y < dr[1]+dr[3]-1 && dr[2] > 0 {
+				seg := xansi.Cut(row, dr[0], dr[0]+dr[2])
+				isTee := strings.HasPrefix(seg, "├") && strings.HasSuffix(seg, "┤")
+				if bTop < 0 && ((strings.HasPrefix(seg, "╭") && strings.HasSuffix(seg, "╮")) || isTee) {
+					bTop = y
+				} else if (strings.HasPrefix(seg, "╰") && strings.HasSuffix(seg, "╯")) || isTee {
+					bBot = y
+				}
+			}
+		}
+		if dr[2] > 0 && (bTop < 0 || bBot < 0) {
+			for y := 1; y < sz[1]-1; y++ {
+				seg := xansi.Cut(rows[y], dr[0], dr[0]+dr[2])
+				if bTop < 0 && y <= dr[1] && strings.HasPrefix(seg, "╭") && strings.HasSuffix(seg, "╮") {
+					bTop = y
+				}
+				if bBot < 0 && y >= dr[1]+dr[3]-1 && strings.HasPrefix(seg, "╰") && strings.HasSuffix(seg, "╯") {
+					bBot = y
+				}
+			}
+		}
+		if bTop < 0 || bBot < 0 || bBot <= bTop {
+			t.Errorf("%dx%d: missing banner top/bottom borders (bTop=%d bBot=%d doneRect=%v):\n%s",
+				sz[0], sz[1], bTop, bBot, dr, strings.Join(rows, "\n"))
+			continue
+		}
+		// When the Done box is taller than the banner (120×40 and 70×20), no
+		// blank row may appear between the banner and the box border.
+		if bTop > dr[1] {
+			above := xansi.Cut(rows[bTop-1], dr[0], dr[0]+dr[2])
+			if !(strings.HasPrefix(above, "│") || strings.HasPrefix(above, "╭")) ||
+				!(strings.HasSuffix(above, "│") || strings.HasSuffix(above, "╮")) {
+				t.Errorf("%dx%d: blanked seam above banner at row %d: %q", sz[0], sz[1], bTop-1, above)
+			}
+		}
+		if bBot < dr[1]+dr[3]-1 {
+			below := xansi.Cut(rows[bBot+1], dr[0], dr[0]+dr[2])
+			if !(strings.HasPrefix(below, "│") || strings.HasPrefix(below, "╰")) ||
+				!(strings.HasSuffix(below, "│") || strings.HasSuffix(below, "╯")) {
+				t.Errorf("%dx%d: blanked seam below banner at row %d: %q", sz[0], sz[1], bBot+1, below)
+			}
 		}
 	}
 }
@@ -859,6 +958,7 @@ func TestBannerCoversDoneBox(t *testing.T) {
 func TestHomeNarrowTitles(t *testing.T) {
 	for _, sz := range [][2]int{{60, 18}, {80, 24}} {
 		a := newApp(t, sz[0], sz[1], nil)
+		a.openTracks()
 		a.focusL = true
 		f := plain(a.render())
 		l := a.curTrack().Lessons[0]
@@ -905,6 +1005,22 @@ func TestResumeGreeting(t *testing.T) {
 	a.openLesson(l)
 	if !strings.Contains(a.ls.say, "Welcome back") || !strings.Contains(a.ls.say, "step 3") {
 		t.Errorf("resume line %q", a.ls.say)
+	}
+	// the strip says it too, and the button row offers the functional restart cue until the first key
+	a.Update(prepDoneMsg{step: 2})
+	note := fmt.Sprintf("Welcome back — step 3 of %d.", len(l.Steps))
+	if a.ls.step != 2 || !strings.Contains(squash(a.render()), note) {
+		t.Errorf("resume: step %d, strip:\n%s", a.ls.step+1, plain(a.render()))
+	}
+	if b := buttonRow(a); !strings.Contains(b, "shift+enter start fresh") {
+		t.Errorf("resume button row missing 'shift+enter start fresh': %q", b)
+	}
+	if f := footerOf(a); !strings.Contains(f, "shift+enter start fresh") {
+		t.Errorf("resume footer missing 'shift+enter start fresh': %q", f)
+	}
+	a.Update(key("x"))
+	if strings.Contains(squash(a.render()), note) || strings.Contains(buttonRow(a), "shift+enter start fresh") {
+		t.Error("the resume note outlived the first key")
 	}
 }
 
@@ -1034,15 +1150,11 @@ func TestDailyStaysPut(t *testing.T) {
 	}
 }
 
-// NIT 23: a broken streak isn't "no streak yet"; its best lives on Trophies.
+// NIT 23: a broken streak doesn't say "no streak yet" on Home.
 func TestBrokenStreakText(t *testing.T) {
 	a := newApp(t, 120, 40, func(st *progress.State) { st.Best, st.Streak, st.LastActive = 9, 3, "2001-01-01" })
 	if f := plain(a.render()); strings.Contains(f, "no streak yet") {
 		t.Errorf("home streak text: %s", squash(f))
-	}
-	a.openTrophies()
-	if f := squash(a.render()); !strings.Contains(f, "best 9") {
-		t.Errorf("trophies streak text: %s", f)
 	}
 }
 

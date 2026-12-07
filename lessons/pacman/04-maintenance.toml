@@ -37,9 +37,14 @@ explain = "`-d` limits the query to dependencies, `-t` (unrequired) to those not
 [[step]]
 kind = "type"
 prompt = "Remove every orphan in one command. Feed pacman's quiet list of orphan names to a removal."
+note = "`-q` (`--quiet`) prints bare package names without versions; `$(CMD)` substitutes a command's output as arguments."
 hint = "`-q` prints bare names. Use `$( )` to put that list on the command line of `sudo pacman -Rns`."
 answer = "sudo pacman -Rns $(pacman -Qdtq)"
-accept = ['^sudo pacman -R(ns|sn) \$\(pacman -Q(dtq|tdq|qdt|dqt)\)$', '^pacman -Qdtq \| sudo pacman -Rns -$']
+accept = [
+  '^sudo pacman (-R(ns|sn)|-R -n -s|-R -s -n) \$\( ?pacman -Q(dtq|dqt|tdq|tqd|qdt|qtd) ?\)$',
+  '^pacman -Q(dtq|dqt|tdq|tqd|qdt|qtd) ?\| ?sudo pacman (-R(ns|sn)|-R -n -s|-R -s -n) -$',
+  '^pacman -Q(dtq|dqt|tdq|tqd|qdt|qtd) ?\| ?xargs ((-r|--no-run-if-empty) )?sudo pacman (-R(ns|sn)|-R -n -s|-R -s -n)$',
+]
 explain = "`$(pacman -Qdtq)` expands to the list of orphan names. Run it twice if needed: removing orphans can create new ones. If there are none, pacman complains that no targets were given."
 
 [[step]]
@@ -107,7 +112,13 @@ choices = [
   "`--hold name` every time you run pacman",
 ]
 correct = 0
-explain = "`IgnorePkg` is an option, so it must sit under `[options]`. Lines at the end of the file land in the last repository section and do nothing. Remove the line once the fix ships: holding back one package for long risks a partial upgrade."
+why = [
+  "",
+  "The end of pacman.conf sits inside a repo section, where it is ignored.",
+  "HoldPkg only warns before removing a package, and pacman skips ~/.config.",
+  "pacman has no --hold flag (it errors); one-off skips use --ignore.",
+]
+explain = "`IgnorePkg` belongs under `[options]` — at the bottom it lands in a repo section and does nothing. Remove it promptly to avoid partial-upgrade issues."
 
 [[step]]
 kind = "explore"
@@ -121,4 +132,4 @@ prompt = "Challenge: actually prune the cache, keeping the 2 most recent version
 hint = "Same tool, *remove* instead of *dry run*."
 answer = "paccache -rk2"
 accept = ['^(sudo )?paccache (-rk ?2|-r -k ?2|-k ?2 -r)$']
-explain = "Deleting from `/var/cache` needs root, so paccache calls `sudo` itself and asks for your password. Keeping one or two old versions lets you downgrade with `sudo pacman -U /var/cache/pacman/pkg/<file>` if an update breaks something."
+explain = "`paccache` invokes `sudo` itself to clean `/var/cache`. Keeping 1–2 versions lets you downgrade via `sudo pacman -U /var/cache/pacman/pkg/<file>`."

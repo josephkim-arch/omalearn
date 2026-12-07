@@ -47,20 +47,9 @@ desc = "Run COMMAND immune to hangups, so it survives closing the terminal; outp
 example = "nohup ./server &"
 
 [[step]]
-kind = "read"
-prompt = """
-Keys for the foreground job:
-
-- `Ctrl+C`: send INT, which usually ends it.
-- `Ctrl+Z`: suspend it (status *Stopped*). It stays in memory, paused, until you `fg` or `bg` it.
-- `Ctrl+D`: not a signal; it means *end of input*. At an empty prompt it exits the shell.
-
-`%1`, `%2` refer to job numbers, `%+` (or `%%`) to the current job, `%-` to the previous one. `kill %1` signals a job without looking up its PID.
-"""
-
-[[step]]
 kind = "do"
 prompt = "On one line, start `sleep 1` in the background and then list your jobs."
+note = "Shell jobs get small numbers (`%1`, `%2`, `%+` current, `%-` previous), separate from PIDs. Each sandbox line is a fresh shell, so keep jobs on one line."
 hint = "`&` ends a command just like `;` does, so the next command can follow it directly."
 answer = "sleep 1 & jobs"
 explain = "`[1]` is the job number, `+` marks the current job. `jobs -l` shows the PID too."
@@ -81,11 +70,18 @@ choices = [
   "Type fg",
 ]
 correct = 2
-explain = "Ctrl+Z pauses it and gives you the prompt; `bg` resumes it in the background. Ctrl+C would end the copy."
+why = [
+  "Ctrl+C sends SIGINT and terminates the copy, leaving no job to resume.",
+  "Ctrl+D sends end-of-file to stdin; cp doesn't read stdin, so it keeps going.",
+  "",
+  "The shell isn't reading input while cp runs, and fg means foreground.",
+]
+explain = "`Ctrl+Z` suspends a foreground job (*Stopped*) so `bg` or `fg` can resume it. `Ctrl+C` sends INT to end it; `Ctrl+D` means end-of-input (and exits an empty shell)."
 
 [[step]]
 kind = "type"
 prompt = "Bring job number 2 back to the foreground."
+hint = "Use `fg` followed by the job spec `%2`."
 answer = "fg %2"
 accept = ['^fg %?2$']
 explain = "`fg` alone picks the current job (the one marked `+`)."
@@ -93,8 +89,9 @@ explain = "`fg` alone picks the current job (the one marked `+`)."
 [[step]]
 kind = "type"
 prompt = "Send the default signal to job 1, using its job number instead of a PID."
+hint = "Use `kill` with job spec `%1` (default signal is TERM)."
 answer = "kill %1"
-accept = ['^kill (-TERM |-15 |-s TERM )?%1$']
+accept = ['^kill (-(SIG)?TERM |-15 |-s (SIG)?TERM |-s 15 |-n 15 )?%1$']
 explain = "Job numbers only exist inside the shell that started them, so `kill %1` works there and nowhere else."
 
 [[step]]
@@ -107,6 +104,12 @@ choices = [
   "It gets SIGHUP and exits, unless started with nohup or removed with disown",
 ]
 correct = 3
+why = [
+  "Background jobs stay tied to the shell and its terminal unless detached.",
+  "Closing the terminal doesn't suspend jobs; a new terminal won't see them.",
+  "Shell jobs never auto-migrate to systemd; you have to define a unit.",
+  "",
+]
 explain = "Closing the terminal sends HUP to the shell, which passes it to its jobs. `nohup CMD &` or `disown %1` prevents that; for anything long-lived, a systemd user service is better."
 
 [[step]]

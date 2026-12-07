@@ -52,6 +52,7 @@ explain = "`-Si` reads the *repository* entry, so it works for packages you have
 [[step]]
 kind = "type"
 prompt = "Install the package `htop`."
+note = "With `sudo`: `pacman -S PKG` installs, `-Syu` refreshes + upgrades all, `-Rns PKG` removes with unused deps (`-s`) and configs (`-n`)."
 hint = "Installing changes the system, so it needs root. The operation is *sync*."
 answer = "sudo pacman -S htop"
 accept = ['^sudo pacman -S htop$', '^sudo pacman -S --needed htop$', '^sudo pacman -S htop --needed$', '^sudo pacman --sync htop$']
@@ -62,8 +63,13 @@ kind = "type"
 prompt = "On plain Arch, bring the whole system up to date with pacman: refresh the package lists and upgrade every package."
 hint = "*Sync*, plus the letters for *refresh* and *upgrade*."
 answer = "sudo pacman -Syu"
-accept = ['^sudo pacman -S(yu|uy)$', '^sudo pacman -Sy -u$', '^sudo pacman -Su -y$', '^sudo pacman -Syyu$']
-explain = "`-y` downloads fresh package databases, `-u` upgrades everything that has a newer version. On Omarchy a pacman hook aborts this upgrade (*Woah partner...*) and points you to `omarchy update`, which runs the same upgrade after taking a snapshot, then applies Omarchy migrations and updates AUR packages."
+accept = [
+  '^sudo pacman -S(y{1,2}u|uy{1,2})$',
+  '^sudo pacman -Sy{1,2} -u$',
+  '^sudo pacman -Su -y{1,2}$',
+  '^sudo pacman -S (-y{1,2} -u|-u -y{1,2})$',
+]
+explain = "`-y` refreshes databases, `-u` upgrades all packages. On Omarchy, a pacman hook redirects `-Syu` to `omarchy update` (which snapshots, upgrades repo + AUR, and runs migrations)."
 
 [[step]]
 kind = "quiz"
@@ -75,7 +81,13 @@ choices = [
   "It only works for AUR packages.",
 ]
 correct = 1
-explain = "After `-y`, the new firefox may need newer libraries than your un-upgraded system has. Arch supports only full upgrades: upgrade everything first (`omarchy update` on Omarchy, `-Syu` on plain Arch), or use `-S firefox` without `-y`."
+why = [
+  "pacman still resolves dependencies unless you explicitly pass -d.",
+  "",
+  "-y means --refresh (sync repo DBs); skipping prompts is --noconfirm.",
+  "pacman only accesses official repositories; it does not build from AUR.",
+]
+explain = "A refreshed DB can pull a package needing newer libraries than your system has. Upgrade everything first (`omarchy update` / `-Syu`), or install with `-S` without `-y`."
 
 [[step]]
 kind = "quiz"
@@ -87,6 +99,12 @@ choices = [
   "Removes the package from the cache too.",
 ]
 correct = 0
+why = [
+  "",
+  "Removing packages that depend on a target is -c (--cascade), not -ns.",
+  "Plain pacman -R already asks for confirmation unless you pass --noconfirm.",
+  "pacman -R never cleans the package cache; that takes pacman -Sc or paccache.",
+]
 explain = "`-s` (recursive) takes along dependencies nothing else uses. `-n` (nosave) deletes the package's config files in `/etc` instead of keeping `.pacsave` copies. Files in your home directory are never touched."
 
 [[step]]

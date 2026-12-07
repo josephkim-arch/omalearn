@@ -807,3 +807,54 @@ func (f *Fire) Draw(c *Canvas) {
 	}
 	f.buf.Draw(c, f.c.Bg)
 }
+
+// ---------------------------------------------------------------------------
+// EdgeSweep
+
+// EdgeSweep is a horizontal comet sweeping across a box's bottom border (row 0,
+// interior columns 1..w-2; corners 0 and w-1 are never drawn).
+type EdgeSweep struct {
+	w           int
+	head, trail color.Color
+	rail        color.Color
+	t           float64
+	Total       float64 // lifetime in seconds; default 0.9
+}
+
+// NewEdgeSweep returns a 0.9 s bottom-border sweep of width w.
+func NewEdgeSweep(w int, head, trail color.Color) *EdgeSweep {
+	return &EdgeSweep{w: max(w, 0), head: head, trail: trail, Total: 0.9}
+}
+
+// WithRail sets the resting border colour the trailing edge fades toward
+// during the second half of the sweep (t > 0.45).
+func (e *EdgeSweep) WithRail(rail color.Color) *EdgeSweep {
+	e.rail = rail
+	return e
+}
+
+func (e *EdgeSweep) Resize(w, h int)       { e.w = max(w, 0) }
+func (e *EdgeSweep) Step(dt time.Duration) { e.t += secs(dt) }
+func (e *EdgeSweep) Done() bool            { return e.t >= e.Total }
+
+func (e *EdgeSweep) Draw(c *Canvas) {
+	if c.H <= 0 || c.W <= 0 || e.w <= 2 || e.t <= 0 || e.t >= e.Total {
+		return
+	}
+	span := float64(e.w + 12)
+	p := (e.t / 0.45) * span
+	trailCol := e.trail
+	if e.rail != nil && e.t > 0.45 {
+		trailCol = Blend(e.trail, e.rail, clamp01((e.t-0.45)/0.45))
+	}
+	limit := min(e.w-1, c.W)
+	for x := 1; x < limit; x++ {
+		d := p - float64(x)
+		switch {
+		case d >= 0 && d < 12:
+			c.SetBold(x, 0, '━', Blend(e.head, e.trail, d/12))
+		case d >= 12 && d < span:
+			c.Set(x, 0, '─', trailCol)
+		}
+	}
+}

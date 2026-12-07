@@ -33,22 +33,9 @@ desc = "Signal every process with exactly this name (from psmisc)."
 example = "killall btop"
 
 [[step]]
-kind = "read"
-prompt = """
-The signals you'll actually use:
-
-- `TERM` (15): default. The program may save work and clean up first.
-- `INT` (2): what `Ctrl+C` sends.
-- `KILL` (9): the kernel removes the process at once. It can't be caught or ignored, so nothing gets cleaned up.
-- `HUP` (1): *hang up*. Many daemons reload their config on it.
-- `STOP` / `CONT`: pause and resume (`Ctrl+Z` sends `TSTP`, a catchable cousin of STOP).
-
-When a process dies from a signal, its exit status is 128 + the signal number.
-"""
-
-[[step]]
 kind = "do"
 prompt = "List all signal names and their numbers."
+note = "Key signals: `TERM` (15, polite default), `INT` (2, Ctrl+C), `KILL` (9, uncatchable), `HUP` (1, reload), `STOP`/`CONT` (pause/resume)."
 hint = "`kill` has a *list* flag."
 answer = "kill -l"
 explain = "Signals 1 to 31 have fixed meanings; the SIGRTMIN+N ones are for programs to use however they like."
@@ -62,6 +49,7 @@ pattern = '^kill -l'
 [[step]]
 kind = "do"
 prompt = "`~/stuck` is a copy of `sleep`. On one line: start `./stuck 60` in the background, send it the default signal using its PID `$!`, then show how it died with `wait $!; echo $?`."
+note = "A process killed by a signal exits with `128 + signal number`."
 hint = "`$!` is the PID of the last background job. `kill` with no signal option sends TERM."
 answer = "./stuck 60 & kill $!; wait $!; echo $?"
 explain = "143 = 128 + 15 (TERM). `wait` collects a background process's exit status."
@@ -83,6 +71,12 @@ choices = [
   "sudo kill 4321",
 ]
 correct = 1
+why = [
+  "-1 sends SIGHUP (hangup/reload), which a frozen program can also ignore.",
+  "",
+  "-15 is SIGTERM, the same default signal plain kill 4321 already sent.",
+  "That still sends SIGTERM; sudo only helps with permission, not freezes.",
+]
 explain = "`-9` sends KILL, which can't be ignored. `-15` is the same TERM you already sent; `-1` is HUP; sudo only matters for other users' processes."
 
 [[step]]
@@ -96,7 +90,7 @@ type = "output_regex"
 pattern = '(?m)^137$'
 [[step.check]]
 type = "command_regex"
-pattern = 'kill -(9|KILL|SIGKILL|s ?KILL)\b'
+pattern = 'kill (-(9|KILL|SIGKILL)|-(s|n) ?(9|KILL|SIGKILL)|--signal[= ](9|KILL|SIGKILL))\b'
 
 [[step]]
 kind = "quiz"
@@ -108,11 +102,18 @@ choices = [
   "KILL also kills the parent shell",
 ]
 correct = 2
+why = [
+  "You can send SIGKILL to your own processes without sudo or root.",
+  "SIGKILL stops a process immediately; SIGTERM waits while it shuts down.",
+  "",
+  "Signals target only the given PID, never automatically its parent shell.",
+]
 explain = "Killed programs can leave lock files, half-written files or orphaned children behind. Give TERM a few seconds first."
 
 [[step]]
 kind = "do"
 prompt = "On one line: start two `./stuck 60` in the background, wait a second, then kill both by name with `pkill`, printing what it killed."
+note = "`pkill PATTERN` signals processes matching by name (default TERM); `-e` echoes each killed process and PID."
 hint = "Two `&`s, then `sleep 1;` to let them start, then pkill with its *echo* flag (`-e`)."
 answer = "./stuck 60 & ./stuck 60 & sleep 1; pkill -e stuck"
 explain = "The `sleep 1` gives both processes time to start. `pkill` matches part of the name, like `pgrep`: run `pgrep -l NAME` first to see what you would hit."

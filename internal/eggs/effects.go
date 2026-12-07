@@ -11,7 +11,7 @@ import (
 	"omalearn/internal/theme"
 )
 
-// ---- sl: Oma rides a little steam train across the panel ----
+// ---- sl: DHH rides a little steam train across the panel ----
 
 var loco = []string{
 	"     ▐▌        ╭────╮",
@@ -113,7 +113,7 @@ func trainAnim(p theme.Palette, seed int64) *anim {
 				}
 			}
 		}
-		// flatcar with Oma waving from it
+		// flatcar with DHH waving from it
 		fx := x0 + locoW
 		g.mascot(fx+2, base-1-mascot.Height(), mascot.Wave, int(t*4), p)
 		for j, l := range flatcar {
@@ -185,7 +185,7 @@ func matrixAnim(p theme.Palette, seed int64) *anim {
 	})
 }
 
-// ---- party: confetti bursts and a cheering Oma ----
+// ---- party: confetti bursts and a cheering DHH ----
 
 var confettiGlyphs = []rune{'■', '▬', '●', '◆', '▲', '~', '*', '+', '✦', '╱', '╲', '▴'}
 

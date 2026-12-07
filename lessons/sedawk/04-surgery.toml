@@ -30,33 +30,9 @@ desc = "Changing a field rebuilds the line with OFS between fields (a space by d
 example = "awk -F, -v OFS=, '{$2 = tolower($2)} 1' clean.csv"
 
 [[step]]
-kind = "read"
-prompt = """
-`access.log` is a web server log. awk splits each line on spaces, so this one:
-
-`10.0.0.9 - - [01/Dec/2026:10:31:02 +0000] "GET /old-page HTTP/1.1" 404 312`
-
-becomes these fields:
-
-```
-$1   10.0.0.9
-$2   -
-$3   -
-$4   [01/Dec/2026:10:31:02
-$5   +0000]
-$6   "GET
-$7   /old-page
-$8   HTTP/1.1"
-$9   404
-$10  312
-```
-
-`$1` is the client IP, `$7` the requested path, `$9` the status code, `$10` the bytes sent. Build each pipeline one stage at a time and look at the output before adding the next `|`.
-"""
-
-[[step]]
 kind = "do"
 prompt = "Which missing pages are requested most? Count the requests per path for status `404` only, most requested first."
+note = "`access.log` fields: `$1` IP · `$4` time · `$7` path · `$9` status · `$10` bytes. Build pipelines one `|` at a time."
 hint = "In awk, a condition on the status field in front of `{print ...}` keeps only the 404 lines; print the path field. Then rank with `sort | uniq -c | sort -rn`."
 answer = "awk '$9 == 404 {print $7}' access.log | sort | uniq -c | sort -rn"
 explain = "A path that keeps returning 404 is usually a broken link somewhere. Swap 404 for 500 to find the pages that crash."
@@ -99,11 +75,18 @@ choices = [
   "Only the second line",
 ]
 correct = 2
+why = [
+  "When an awk rule has a pattern but no action, the default is { print }.",
+  "awk does not auto-count matches; counting needs a variable and END block.",
+  "",
+  "NR > 1 is true for line 2, 3, 4, and beyond — not just NR == 2.",
+]
 explain = "A pattern with no action prints the matching lines. That's why a bare `1` (always true) at the end of an awk program means *print every line*."
 
 [[step]]
 kind = "do"
 prompt = "Save `clean.csv` as `final.csv` with every email address (2nd field) in lowercase. Keep the header as it is and keep the commas."
+note = "Assigning a field (e.g. `$N = tolower($N)`) rebuilds the line with `OFS` (default space); set `-v OFS=,` and end with `1` to print."
 hint = "Assign the lowercased field back to itself, skipping the header line. awk rebuilds a changed line with OFS between fields, so make OFS a comma too. A bare `1` prints every line."
 answer = "awk -F, -v OFS=, 'NR > 1 {$2 = tolower($2)} 1' clean.csv > final.csv"
 explain = "Without `-v OFS=,` awk rebuilds changed lines with spaces: `Alice Smith alice@example.com berlin`."
@@ -115,6 +98,7 @@ text = "name,email,city\nAlice Smith,alice@example.com,berlin\nbob jones,bob@exa
 [[step]]
 kind = "do"
 prompt = "Show `final.csv` as a neatly aligned table."
+note = "`column -t` formats input into an aligned table; pass `-s SEP` to set the input delimiter (default: whitespace)."
 hint = "`column -t` makes a table, but it must be told the input separator: see `-s` in `column --help`."
 answer = "column -t -s, final.csv"
 explain = "Only commas separate here, so `Alice Smith` stays one cell. `column -t` also tidies the output of `mount` or any space-separated report."
@@ -130,7 +114,7 @@ kind = "do"
 prompt = "Challenge: write `report.txt`: one line per status code in `access.log`, showing the code, the total bytes sent and the number of requests, in that order. Sort it by code and align it as a table."
 hint = "awk with two arrays keyed by the status field: one counts (`n[$9]++`), one sums the bytes. Print them in `END`, then sort, align and redirect."
 answer = "awk '{n[$9]++; b[$9] += $10} END {for (s in n) print s, b[s], n[s]}' access.log | sort -n | column -t > report.txt"
-explain = "Without alignment the bytes column is ragged and the counts don't line up. Tabs (`OFS='\\t'`) line up here only because every cell is shorter than a tab stop (8 columns); `column -t` pads to the widest cell. Filter, group, sum, sort, align: most log questions are some mix of those five steps."
+explain = "`column -t` pads each column to its widest cell, avoiding ragged numbers or tab-stop glitches. Filter, group, sum, sort, align: most log tasks mix those five steps."
 [[step.check]]
 type = "file_regex"
 path = "report.txt"

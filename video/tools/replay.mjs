@@ -33,7 +33,10 @@ for (let i = 0; i < 16; i++) ansi.push((get(`color${i}`) || null));
 const raw = fs.readFileSync(`${W}/footage/raw/${scene}.raw`);
 const tim = fs.readFileSync(`${W}/footage/raw/${scene}.tim`, 'utf8').trim().split('\n');
 const chunks = [];
-let off = 0, t = 0;
+// `script --log-out` wraps the stream in a "Script started on ..." line and a
+// "Script done on ..." line that the timing file does not count: skip the first.
+const hdr = raw.subarray(0, 14).toString() === 'Script started' ? raw.indexOf(10) + 1 : 0;
+let off = hdr, t = 0;
 for (const line of tim) {
   const p = line.trim().split(/\s+/);
   let type = 'O', delay, n;
@@ -45,6 +48,8 @@ for (const line of tim) {
   off += n;
 }
 const end = t;
+const rest = raw.subarray(off).toString();
+if (hdr && !/^(\r?\n?Script done on [^\n]*\n?)?$/.test(rest)) throw new Error(`${scene}: ${raw.length - off} bytes after the last timed chunk are not script's footer`);
 
 const term = new Terminal({ cols, rows, allowProposedApi: true, scrollback: 0 });
 const write = d => new Promise(r => term.write(d, r));

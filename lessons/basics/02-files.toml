@@ -54,6 +54,7 @@ example = "rmdir empty-folder"
 [[step]]
 kind = "do"
 prompt = "Create an empty file called `ideas.txt` in your home."
+note = "Core file tools: `touch` empty file, `mkdir -p` dirs + parents, `cp -r` copy dirs, `mv` move/rename, `rm` delete."
 hint = "The command's name is about *touching* a file."
 answer = "touch ideas.txt"
 explain = "`touch` on an existing file doesn't empty it; it only updates its timestamp."
@@ -126,6 +127,12 @@ choices = [
   "The path must be absolute",
 ]
 correct = 2
+why = [
+  "No sudo needed for folders you own — that error would say 'Permission denied'.",
+  "Opposite: rmdir removes directories, not regular files (rm deletes files).",
+  "",
+  "rmdir accepts relative paths just like mkdir and rm; look at the error wording.",
+]
 explain = "`rmdir` only removes empty directories, which makes it a safe cleanup tool. Use `rm -r` to delete a directory and its contents."
 
 [[step]]

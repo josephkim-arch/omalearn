@@ -26,26 +26,15 @@ desc = "Keep only the first (or last) N lines of whatever comes down the pipe."
 example = "sort -rn scores.txt | head -n 3"
 
 [[step]]
-kind = "read"
-prompt = """
-Every program has three standard streams:
-
-- **stdin** (0): input, normally the keyboard
-- **stdout** (1): normal output, normally the screen
-- **stderr** (2): error messages, also the screen
-
-A pipe connects only stdout to the next stdin. Error messages still go to the screen, which is usually what you want.
-"""
-
-[[step]]
 kind = "do"
 prompt = "Count how many programs are in `/usr/bin`."
+note = "Every command has **stdin** (0), **stdout** (1), and **stderr** (2). `A | B` wires A's stdout into B's stdin; error messages still go to the screen."
 hint = "List the directory, then pipe the list into the line counter."
 answer = "ls /usr/bin | wc -l"
 explain = "When `ls` writes to a pipe instead of a terminal it prints one name per line, which is why `wc -l` gets the right count."
 [[step.check]]
 type = "command_regex"
-pattern = '\|\s*wc -l'
+pattern = '\|\s*wc (-[a-zA-Z]*l|--lines)\b'
 [[step.check]]
 type = "output_regex"
 pattern = '^\s*\d+\s*$'
@@ -53,9 +42,10 @@ pattern = '^\s*\d+\s*$'
 [[step]]
 kind = "do"
 prompt = "Show the names of the 3 largest files in `logs`, largest first, and nothing else."
+note = "`ls -S` sorts entries by file size, largest first. Pipe the listing into `head -n N` to keep just the top few."
 hint = "`ls -S` sorts by size, biggest first. Pipe it into `head`."
 answer = "ls -S logs | head -n 3"
-explain = "`head` stops reading once it has its lines, so this stays fast even on huge listings. In your own terminal `ls` is Omarchy's `eza -lh` alias, where `-S` shows block sizes instead of sorting: use `command ls -S` there."
+explain = "`head` stops once it has enough lines. On Omarchy, `ls` aliases `eza -lh` (where `-S` shows blocks, not size sort) — use `command ls -S` there."
 setup = [
   "mkdir -p ~/logs",
   "truncate -s 3M ~/logs/big.log",
@@ -77,6 +67,12 @@ choices = [
   "The total number of times error appears, even several per line",
 ]
 correct = 2
+why = [
+  "grep filters app.log first, so wc -l only sees what grep passes along.",
+  "The pipe sends grep's output into wc -l, not the screen, so only wc prints.",
+  "",
+  "grep doesn't split lines per match — counting every hit takes grep -o.",
+]
 explain = "grep outputs matching lines; `wc -l` counts them. A line with two matches still counts once. `grep -c error app.log` gives the same number."
 
 [[step]]

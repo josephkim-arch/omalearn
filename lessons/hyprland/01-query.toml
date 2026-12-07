@@ -44,6 +44,12 @@ kind = "quiz"
 prompt = "Text looks too big on an external display. Which query shows each display's resolution and scale factor?"
 choices = ["`hyprctl monitors`", "`hyprctl devices`", "`hyprctl workspaces`", "`hyprctl systeminfo`"]
 correct = 0
+why = [
+  "",
+  "hyprctl devices lists input hardware (keyboards and mice), not displays.",
+  "hyprctl workspaces shows workspace IDs and window counts, not display scales.",
+  "hyprctl systeminfo prints build, library, and OS info, not display modes.",
+]
 explain = "`hyprctl monitors` lists active outputs with mode, position and scale; `hyprctl monitors all` includes disabled ones. `devices` lists keyboards and mice."
 
 [[step]]
@@ -63,5 +69,5 @@ kind = "type"
 prompt = "Challenge: show details of the workspace you are on (not every workspace, just the active one)."
 hint = "Same pattern as `activewindow`."
 answer = "hyprctl activeworkspace"
-accept = ['^hyprctl (-j )?activeworkspace$']
+accept = ['^hyprctl (-j )?activeworkspace$', '^hyprctl activeworkspace -j$']
 explain = "`activeworkspace` shows the workspace's ID, monitor, window count and last focused window."

@@ -231,19 +231,19 @@ var specs = []spec{
 	{"aquarium", firstIs("aquarium", "asciiquarium", "fishtank"), aquariumEgg},
 	{"xyzzy", is("xyzzy", "plugh"), xyzzy},
 	{"42", is("42"), fortyTwo},
-	{"hello", is("hello", "hi", "hey", "hiya", "howdy", "hello oma", "hi oma", "hey oma", "hello world", "hello, world", "yo"), helloEgg},
+	{"hello", is("hello", "hi", "hey", "hiya", "howdy", "hello oma", "hi oma", "hey oma", "hello dhh", "hi dhh", "hey dhh", "hello world", "hello, world", "yo"), helloEgg},
 	{"whoami", exactly("whoami"), whoami},
 	{"fetch", is("fastfetch", "neofetch", "screenfetch"), fetchEgg},
 	{"rainbow", firstIs("rainbow", "lolcat"), rainbowEgg},
 	{"man-woman", exactly("man woman"), manWoman},
-	{"oma", is("oma", "omalearn", "who is oma", "where is oma"), omaEgg},
+	{"dhh", is("oma", "omalearn", "who is oma", "where is oma", "dhh", "who is dhh", "omakase"), dhhEgg},
 	{"teapot", is("coffee", "make coffee", "brew coffee", "make me a coffee", "make me coffee", "make tea", "tea"), teapot},
 	{"git-gud", is("git gud"), gitGud},
-	{"thanks", is("thanks", "thank you", "thx", "ty", "<3", "thanks oma", "thank you oma", "good bot", "good oma", "i love you", "love you oma"), thanks},
-	{"dance", is("dance", "oma dance", "dance oma", "boogie"), danceEgg},
+	{"thanks", is("thanks", "thank you", "thx", "ty", "<3", "thanks oma", "thank you oma", "thanks dhh", "thank you dhh", "good bot", "good oma", "i love you", "love you oma"), thanks},
+	{"dance", is("dance", "oma dance", "dance oma", "dhh dance", "dance dhh", "boogie"), danceEgg},
 	{"zzz", is("zzz", "nap", "snooze", "go to sleep oma", "sleepy"), zzzEgg},
 	{"fortune", firstIs("fortune"), fortuneEgg},
-	{"cowsay", firstIs("cowsay", "cowthink", "omasay"), cowsayEgg},
+	{"cowsay", firstIs("cowsay", "cowthink", "omasay", "dhhsay"), cowsayEgg},
 }
 
 // Match reports whether a typed practice-shell line is an easter egg.
@@ -282,7 +282,7 @@ func All() []string {
 func forkBomb(l line, p theme.Palette, seed int64) Egg {
 	return Egg{Text: "Fork bomb defused.\n" +
 		"That line defines a function named : that calls itself twice, in the background, " +
-		"forever, until the system runs out of processes. Oma cut the blue wire before it ran.\n" +
+		"forever, until the system runs out of processes. DHH cut the blue wire before it ran.\n" +
 		"On a real machine it multiplies until it hits a limit on processes (ulimit -u shows one of them; systemd sets another per user), and everything crawls until then. Never paste a line you can't read."}
 }
 
@@ -364,7 +364,7 @@ func rmText(l line) string {
 	if noRoot != "" {
 		guard = noRoot + " switches off the guard that makes rm refuse a bare /."
 	}
-	return "Nothing was deleted. Oma intercepted that one.\n" +
+	return "Nothing was deleted. DHH intercepted that one.\n" +
 		l.raw + " means: remove " + target + " and everything under it (" + rec + ")" + how + ". " +
 		"That's " + what + ", with no undo and no trash can.\n" +
 		guard + " Before any rm -r, run ls on the same path first and read what it lists."
@@ -430,7 +430,7 @@ func emacsEgg(l line, p theme.Palette, seed int64) Egg {
 	if installed(l.first()) {
 		first = "emacs can't run in the practice shell; try it in a real terminal. Omarchy also ships Neovim: there, n opens it."
 	}
-	return Egg{Text: first + "\n(Oma takes no sides in the editor wars. Oma uses echo and >>.)"}
+	return Egg{Text: first + "\n(The menu is omakase: Neovim is on it, and it's glorious.)"}
 }
 
 func vimQuit(l line, p theme.Palette, seed int64) Egg {
@@ -451,9 +451,9 @@ func fortyTwo(l line, p theme.Palette, seed int64) Egg {
 
 func whoami(l line, p theme.Palette, seed int64) Egg {
 	return Egg{Run: true, Text: pickS([]string{
-		"The shell says learner. Oma says: someone getting better at this every day.",
-		"A deep question for one command. The short answer is above; the long one takes a lifetime.",
-		"learner, apparently. Which is the best thing to be in a sandbox.",
+		"The shell says learner. DHH says: someone taking back ownership of their machine.",
+		"A deep question for one command. The short answer is above; sovereignty is the long one.",
+		"learner, apparently. And on Arch + Hyprland, that's a great place to be.",
 	}, seed)}
 }
 
@@ -462,22 +462,32 @@ func manWoman(l line, p theme.Palette, seed int64) Egg {
 }
 
 func teapot(l line, p theme.Palette, seed int64) Egg {
-	return Egg{Text: "418 I'm a teapot.\nOma can't brew coffee. Oma can brew curiosity, which is almost as good and doesn't stain."}
+	return Egg{Text: "418 I'm a teapot.\nNo espresso in the sandbox, just plain text and sharp tools."}
 }
 
 func gitGud(l line, p theme.Palette, seed int64) Egg {
 	return Egg{Text: "git: 'gud' is not a git command.\nBut practising is. One lesson a day does it."}
 }
 
+// sayFitEgg renders the full 28×14 DHH mascot beside a speech bubble when
+// the terminal has room, falling back to the compact face chip + bubble at
+// very narrow widths (e.g. 20 cols).
+func sayFitEgg(m mascot.Mood, frame int, msg string, w int, p theme.Palette) string {
+	if w >= mascot.Width() {
+		return mascot.Say(m, frame, msg, min(w, 60), p)
+	}
+	return mascot.Bubble(msg, max(w, 6), p)
+}
+
 func thanks(l line, p theme.Palette, seed int64) Egg {
 	msg := pickS([]string{
-		"You're welcome. My LED just got a little warmer.",
-		"Anytime. Helping is literally my only process.",
-		"Aw. Right back at you.",
+		"Anytime. Keep sharpening the knives.",
+		"You're welcome. That's what developer happiness is all about.",
+		"My pleasure. Now go build something glorious.",
 	}, seed)
 	return Egg{
-		Text:   "Oma: " + msg,
-		Render: func(w int, p theme.Palette) string { return mascot.Say(mascot.Happy, int(seed), msg, min(w, 60), p) },
+		Text:   "DHH: " + msg,
+		Render: func(w int, p theme.Palette) string { return sayFitEgg(mascot.Happy, int(seed), msg, w, p) },
 	}
 }
 
@@ -493,16 +503,16 @@ func cowsayEgg(l line, p theme.Palette, seed int64) Egg {
 	msg := mascot.Clean(l.args)
 	msg = strings.Join(strings.Fields(msg), " ")
 	if msg == "" {
-		msg = "Moo? No. I'm not that kind of animal."
+		msg = "The menu is omakase. Make it shine, make it art."
 	}
-	note := l.first() + " isn't installed here, so Oma will say it:"
+	note := l.first() + " isn't installed here, so DHH will say it:"
 	if installed(l.first()) {
-		note = "Oma's version of " + l.first() + ":"
+		note = "DHH's version of " + l.first() + ":"
 	}
 	return Egg{
 		Text: note + "\n" + mascot.SayPlain(mascot.Happy, 0, msg, 44),
 		Render: func(w int, p theme.Palette) string {
-			return fgc(soft(p), false, strings.Join(wrapPlain(note, w), "\n")) + "\n" + mascot.Say(mascot.Happy, 0, msg, min(w, 60), p)
+			return fgc(soft(p), false, strings.Join(wrapPlain(note, w), "\n")) + "\n" + sayFitEgg(mascot.Happy, 0, msg, w, p)
 		},
 	}
 }
@@ -555,7 +565,7 @@ func fetchInfo(name string) [][2]string {
 		{"Root", "no, also by design"},
 		{"Timeout", "10 s per command"},
 		{"Theme", themeName},
-		{"Mascot", "Oma (that's me)"},
+		{"Guide", "DHH (opinionated defaults)"},
 	}
 }
 
@@ -596,9 +606,9 @@ func onPath(name string, dirs []string) bool {
 // ---- animated eggs ----
 
 func slEgg(l line, p theme.Palette, seed int64) Egg {
-	first := "sl isn't installed here, so that was Oma's own train. Did you mean ls? Everyone does, eventually."
+	first := "sl isn't installed here, so that was DHH's own train. Did you mean ls? Everyone does, eventually."
 	if installed("sl") {
-		first = "That was Oma's own train, not the real sl. Did you mean ls? Everyone does, eventually."
+		first = "That was DHH's own train, not the real sl. Did you mean ls? Everyone does, eventually."
 	}
 	return Egg{Anim: trainAnim(p, seed), Text: pickS([]string{
 		first,
@@ -628,48 +638,48 @@ func aquariumEgg(l line, p theme.Palette, seed int64) Egg {
 
 func helloEgg(l line, p theme.Palette, seed int64) Egg {
 	msg := pickS([]string{
-		"Hi! I'm Oma. I live in this terminal and I'm rooting for you.",
-		"Hello there! Nice to be typed at.",
-		"Hey! Good to see a friendly command for once.",
-		"Hello, world. And hello, you.",
+		"Hey! I'm DHH. Welcome to the terminal - a genuinely beautiful place to work.",
+		"Hello! Pull up a prompt and make yourself at home.",
+		"Hey there. Sharp tools, plain text, zero walled gardens.",
+		"Hello, world. And hello to Linux on the desktop.",
 	}, seed)
 	return Egg{
 		Anim:   sayAnim(mascot.Wave, msg, 3*time.Second, p),
-		Text:   "Oma: " + msg,
-		Render: func(w int, p theme.Palette) string { return mascot.Say(mascot.Wave, 0, msg, min(w, 60), p) },
+		Text:   "DHH: " + msg,
+		Render: func(w int, p theme.Palette) string { return sayFitEgg(mascot.Wave, 0, msg, w, p) },
 	}
 }
 
-func omaEgg(l line, p theme.Palette, seed int64) Egg {
-	msg := "That's me! Oma: part terminal, part mascot, all enthusiasm."
+func dhhEgg(l line, p theme.Palette, seed int64) Egg {
+	msg := "That's me - DHH. Long hair, strong opinions, Arch and Hyprland, zero walled gardens."
 	return Egg{
 		Anim:   sayAnim(mascot.Cheer, msg, 3*time.Second, p),
-		Text:   "Oma: " + msg,
-		Render: func(w int, p theme.Palette) string { return mascot.Say(mascot.Happy, 0, msg, min(w, 60), p) },
+		Text:   "DHH: " + msg,
+		Render: func(w int, p theme.Palette) string { return sayFitEgg(mascot.Happy, 0, msg, w, p) },
 	}
 }
 
 func danceEgg(l line, p theme.Palette, seed int64) Egg {
-	return Egg{Anim: danceAnim(p, seed), Text: "Oma has no rhythm, but tremendous enthusiasm."}
+	return Egg{Anim: danceAnim(p, seed), Text: "DHH has zero rhythm, maximum conviction."}
 }
 
 func zzzEgg(l line, p theme.Palette, seed int64) Egg {
-	return Egg{Anim: zzzAnim(p), Text: "Oma took a power nap. You're allowed one too."}
+	return Egg{Anim: zzzAnim(p), Text: "Even at Le Mans you pit eventually. Catch your breath."}
 }
 
 func rainbowEgg(l line, p theme.Palette, seed int64) Egg {
 	msg := strings.Join(strings.Fields(mascot.Clean(l.args)), " ")
 	if msg == "" {
-		msg = "taste the spectrum"
+		msg = "make it shine, make it art"
 	}
 	if r := []rune(msg); len(r) > 200 {
 		msg = string(r[:200])
 	}
 	note := ""
 	if l.first() == "lolcat" {
-		note = "lolcat isn't installed here; Oma did it by hand.\n"
+		note = "lolcat isn't installed here; DHH did it by hand.\n"
 		if installed("lolcat") {
-			note = "Oma's own lolcat, done by hand.\n"
+			note = "DHH's own lolcat, done by hand.\n"
 		}
 	}
 	return Egg{

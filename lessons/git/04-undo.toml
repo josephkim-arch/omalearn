@@ -55,6 +55,7 @@ example = "git reset --hard HEAD@{1}"
 [[step]]
 kind = "do"
 prompt = "In the `journal` repository you overwrote `day.md` by accident. Go there and bring back the last committed version."
+note = "Undo: `git restore FILE` / `--staged`, `commit --amend`, `revert COMMIT` (safe), `reset --soft|--hard`, `stash`."
 hint = "Run `git status`: it suggests the command that discards changes in the working directory."
 answer = "cd ~/journal && git restore day.md"
 explain = "The edit is gone for good: git never stored it. Older guides use `git checkout -- day.md`, which does the same."
@@ -132,6 +133,12 @@ choices = [
   "There is no difference unless the commit was a merge",
 ]
 correct = 0
+why = [
+  "",
+  "Neither mode checks push status; both move local refs the same way.",
+  "git reset never creates a stash, and --soft never deletes your changes.",
+  "The modes differ on every commit, whether it is a merge or not.",
+]
 explain = "`--soft` moves only the branch. The default `--mixed` also unstages. `--hard` also overwrites your files, so uncommitted edits are lost for good. The reflog can still find the commit itself."
 
 [[step]]
@@ -165,6 +172,7 @@ text = "dessert: cake"
 [[step]]
 kind = "do"
 prompt = "You're halfway through an edit to `day.md` and need a clean `day.md` for a moment. In one line: set the edit aside, print `day.md` to see it's gone, then bring the edit back."
+note = "`git stash` shelves uncommitted tracked edits and cleans your working tree; `git stash pop` reapplies the latest stash and drops it."
 hint = "`git stash`, `cat day.md`, then the stash subcommand that reapplies and removes the latest entry."
 answer = "git stash && cat day.md && git stash pop"
 explain = "`git stash list` shows saved entries as `stash@{0}`, `stash@{1}`, ... `git stash apply` reapplies without dropping. Untracked files like `secret.txt` aren't stashed unless you add `-u`."
@@ -183,6 +191,7 @@ text = "snack: TODO"
 [[step]]
 kind = "do"
 prompt = "Challenge: someone ran `git reset --hard HEAD~1`, and `Add lunch` vanished from `git log`. Find it in the reflog and put `main` back on it."
+note = "`git reflog` logs every commit `HEAD` pointed to (`HEAD@{0}`, `HEAD@{1}`, …), letting you recover commits with `git reset --hard REF`."
 hint = "`git reflog` lists where HEAD has been, newest first. Find the entry from just before the reset and `git reset --hard` to it."
 answer = "git reflog && git reset --hard HEAD@{1}"
 explain = "Commits a branch no longer points to stay in the reflog for at least 30 days (`gc.reflogExpireUnreachable`). The uncommitted snack edit is gone for good: the reflog only knows commits."

@@ -25,6 +25,7 @@ example = "yay -Ss spotify"
 [[step]]
 kind = "quiz"
 prompt = "What is the main risk of installing from the AUR compared to the official repositories?"
+note = "The **AUR** holds community build recipes (`PKGBUILD`s) for software outside Arch's official repos; helpers like `yay` build and install them."
 choices = [
   "AUR packages are always older.",
   "AUR recipes are user-submitted and not vetted by Arch, so you should skim the PKGBUILD before building.",
@@ -32,11 +33,18 @@ choices = [
   "The AUR only works with sudo.",
 ]
 correct = 1
+why = [
+  "AUR often tracks the latest releases or git snapshots, sometimes newer.",
+  "",
+  "Once built and installed, AUR packages are managed and removed by pacman.",
+  "makepkg refuses to run as root; yay builds as your user without sudo.",
+]
 explain = "Anyone can upload a PKGBUILD. Check the package's votes, last update and recipe. Once built, it is an ordinary package that `pacman -R` can remove."
 
 [[step]]
 kind = "type"
 prompt = "Search both the repositories and the AUR for packages matching `spotify`."
+note = "`yay` shares pacman's flags (`-Ss` search, `-S` install) across both official repos and the AUR."
 hint = "Same search flags as pacman, different command."
 answer = "yay -Ss spotify"
 accept = ['^yay -Ss spotify$', '^yay spotify$']
@@ -45,9 +53,13 @@ explain = "`yay -Ss` searches the repositories and the AUR together. Plain `yay 
 [[step]]
 kind = "type"
 prompt = "Install the AUR package `visual-studio-code-bin`."
+note = "Run `yay` as your normal user, never with `sudo`: it builds safely as you and asks for `sudo` only at the final install step."
 hint = "yay, not pacman, and without sudo."
 answer = "yay -S visual-studio-code-bin"
-accept = ['^yay -S visual-studio-code-bin$', '^yay -S --needed visual-studio-code-bin$']
+accept = [
+  '^yay (-S|--sync) visual-studio-code-bin( --needed)?$',
+  '^yay (-S|--sync) --needed visual-studio-code-bin$',
+]
 explain = "yay shows the PKGBUILD diff if you ask, builds the package in `~/.cache/yay`, then calls pacman with sudo to install it. `-bin` packages repackage an upstream binary instead of compiling from source."
 
 [[step]]
@@ -60,7 +72,13 @@ choices = [
   "Cleans the build cache.",
 ]
 correct = 2
-explain = "With no operation, yay performs `-Syu`. `pacman -Syu` never touches AUR packages, so on plain Arch `yay` is the command that updates both. On Omarchy, yay's repository step runs `pacman -Syu`, which Omarchy's update hook aborts: `omarchy update` updates both instead."
+why = [
+  "Printing help requires -h or --help; bare yay runs a default operation.",
+  "yay only opens a search menu when you pass search terms, not with no args.",
+  "",
+  "Cleaning cached build files and packages takes -Sc or -Yc, not bare yay.",
+]
+explain = "Plain `yay` runs `-Syu` for repo + AUR packages. On Omarchy, its repo upgrade triggers the pacman update hook, so use `omarchy update` instead."
 
 [[step]]
 kind = "explore"
@@ -73,11 +91,18 @@ kind = "quiz"
 prompt = "On Omarchy, which command opens a fuzzy-finder to pick new repository packages to install?"
 choices = ["omarchy pkg install", "omarchy install", "yay -Pi", "pacman -Sf"]
 correct = 0
-explain = "`omarchy pkg install` is the picker for Arch and Omarchy repository packages, `omarchy pkg aur install` does the same for the AUR, and `omarchy pkg remove` picks installed packages to remove. `omarchy install` is a group of curated installers (editors, browsers, games)."
+why = [
+  "",
+  "omarchy install groups curated app installers, not a repo fuzzy picker.",
+  "yay -P (--show) prints stats, news, or config — it has no -i installer.",
+  "pacman -S has no -f flag and rejects it as an invalid option.",
+]
+explain = "`omarchy pkg install` / `aur install` / `remove` open fuzzy package pickers. `omarchy install` is for curated installers (editors, browsers, games)."
 
 [[step]]
 kind = "type"
 prompt = "Challenge: remove dependencies that are no longer needed by anything, using yay's cleanup operation."
+note = "`yay` adds `-Y` for yay-specific operations, including `-c` (`--clean`) to remove unneeded dependencies."
 hint = "The yay-specific operation is `-Y`; its *clean* flag is `-c`."
 answer = "yay -Yc"
 accept = ['^yay -Yc$', '^yay -Y --clean$', '^yay -Ycc$']

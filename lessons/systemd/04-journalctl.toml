@@ -39,11 +39,18 @@ choices = [
   "Only messages containing the word *err*.",
 ]
 correct = 1
+why = [
+  "A single level sets a severity cutoff; exact filtering takes err..err.",
+  "",
+  "Lower-severity levels like warning (4) and info (6) are filtered out.",
+  "-p filters by numeric syslog priority, not text matching; that is -g.",
+]
 explain = "`-p` sets a threshold. From most to least severe: emerg, alert, crit, err, warning, notice, info, debug. Use `-p warning` for a wider net."
 
 [[step]]
 kind = "type"
 prompt = "Wi-Fi keeps dropping. Show the logs of the NetworkManager service."
+note = "Combine `journalctl` filters: `-u UNIT`, `-f` follow live, `-b` this boot (`-b -1` previous), `-p err` priority, `--since \"1 hour ago\"`."
 hint = "The flag for *unit*."
 answer = "journalctl -u NetworkManager"
 accept = ['^journalctl -u ?NetworkManager(\.service)?( --no-pager)?$', '^journalctl --unit[ =]NetworkManager(\.service)?( --no-pager)?$', '^journalctl --no-pager -u ?NetworkManager(\.service)?$']
@@ -68,7 +75,7 @@ kind = "type"
 prompt = "Show everything logged in the last hour."
 hint = "`--since` takes a time; quote it when it has spaces."
 answer = "journalctl --since \"1 hour ago\""
-accept = ['''^journalctl --since[ =]("1 hour ago"|'1 hour ago'|"1h ago"|'1h ago'|-1h|"-1h")( --no-pager)?$''']
+accept = ['''^journalctl (--since[ =]|-S ?)("1 hour ago"|'1 hour ago'|"1h ago"|'1h ago'|-1h|"-1h"|'-1h')( --no-pager)?$''']
 explain = "`--since` and `--until` accept `today`, `yesterday`, `\"2026-12-01 09:00\"`, `\"1 hour ago\"` or `-1h`."
 
 [[step]]
@@ -76,6 +83,12 @@ kind = "quiz"
 prompt = "Your laptop froze and you rebooted. Which option shows the logs of the boot that froze?"
 choices = ["`-b`", "`-b -1`", "`-b 0`", "`--since boot`"]
 correct = 1
+why = [
+  "Plain -b without an offset shows logs from the current boot only.",
+  "",
+  "Offset 0 also selects the current boot, not the one before the reboot.",
+  "boot is not a valid --since timestamp; journalctl fails to parse it.",
+]
 explain = "`-b` alone (or `-b 0`) is the current boot. `-b -1` is the previous one, `-b -2` the one before. `journalctl --list-boots` lists them all."
 
 [[step]]
@@ -83,5 +96,8 @@ kind = "type"
 prompt = "Challenge: show only error-level (and worse) messages from the previous boot."
 hint = "Combine the boot offset with the priority filter."
 answer = "journalctl -b -1 -p err"
-accept = ['^journalctl (-b -1 -p ?err|-p ?err -b -1)( --no-pager)?$', '^journalctl (-b -1 --priority[ =]err|--priority[ =]err -b -1)( --no-pager)?$', '^journalctl --boot[ =]-1 -p ?err( --no-pager)?$']
+accept = [
+  '^journalctl (--no-pager )?(-b ?-1|--boot[ =]-1) (-p ?(err|3)|--priority[ =](err|3))( --no-pager)?$',
+  '^journalctl (--no-pager )?(-p ?(err|3)|--priority[ =](err|3)) (-b ?-1|--boot[ =]-1)( --no-pager)?$',
+]
 explain = "The end of this output often shows the last thing that went wrong before a freeze or crash."

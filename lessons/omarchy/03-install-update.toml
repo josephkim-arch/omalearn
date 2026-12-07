@@ -39,10 +39,11 @@ example = "omarchy webapp install"
 [[step]]
 kind = "type"
 prompt = "Update everything on the system the Omarchy way."
-hint = "It's in the *Common commands* section of `omarchy --help`."
+note = "Omarchy wraps system tasks under `omarchy <command>`: snapshots + package/AUR/migration upgrades run through one top-level verb."
+hint = "Two words: `omarchy` followed by the verb for refreshing packages and migrations (shortcut `up` also works)."
 answer = "omarchy update"
 accept = ['^omarchy (update|up)( -y)?$', '^omarchy-update( -y)?$']
-explain = "`omarchy update` asks for your password once, takes a snapshot you can roll back to, upgrades repository packages, applies Omarchy migrations, removes orphans, updates AUR packages, and tells you if a reboot is needed. A bare `sudo pacman -Syu` is aborted on Omarchy by a pacman hook that points you here."
+explain = "`omarchy update` snapshots your system, upgrades repo + AUR packages, runs Omarchy migrations, and flags reboots. A pacman hook redirects bare `pacman -Syu` here."
 
 [[step]]
 kind = "explore"
@@ -59,6 +60,7 @@ explain = "Each installer adds the packages *and* the Omarchy wiring: theme inte
 [[step]]
 kind = "type"
 prompt = "Install VS Code with Omarchy's defaults (theme, update settings) applied."
+note = "Curated installers follow `omarchy install <category> <name>` (categories include `editor`, `browser`, `dev-env`)."
 hint = "`omarchy install`, then the *editor* category."
 answer = "omarchy install editor vscode"
 accept = ['^omarchy install editor vscode$', '^omarchy-install-editor-vscode$']
@@ -74,6 +76,12 @@ choices = [
   "A systemd user service.",
 ]
 correct = 0
+why = [
+  "",
+  "It never builds or installs a Flatpak; it launches your existing browser.",
+  "It reuses your current browser profile instead of creating a new one.",
+  "No background systemd unit is created; the site only runs when launched.",
+]
 explain = "It is a launcher file, so the web app shows up in the app launcher with its own icon. `omarchy webapp remove` deletes it again."
 
 [[step]]
@@ -87,6 +95,7 @@ explain = "With no arguments it prompts for each field. Scripts can pass them di
 [[step]]
 kind = "type"
 prompt = "Challenge: create a launcher for a terminal program (say, `lazydocker`) and answer its questions interactively."
+note = "Launcher builders follow `omarchy <group> install` (with no extra args to prompt interactively): `webapp` for sites, `tui` for terminal apps."
 hint = "Same idea as web apps, but the group for terminal UIs."
 answer = "omarchy tui install"
 accept = ['^omarchy tui install$', '^omarchy-tui-install$']

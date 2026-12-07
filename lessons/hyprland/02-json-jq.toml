@@ -35,6 +35,7 @@ explain = "Same data as before, with types: `workspace` is a nested object with 
 [[step]]
 kind = "do"
 prompt = "`clients.json` holds a saved copy of `hyprctl -j clients`. Count how many windows it lists."
+note = "`jq FILTER FILE` slices JSON: `length` counts items, `.[]` iterates an array, `.field` picks a key, `-r` prints raw strings without quotes."
 hint = "jq has a built-in that returns the length of a list."
 answer = "jq length clients.json"
 setup = ["""cat > ~/clients.json <<'JSON'
@@ -72,6 +73,7 @@ pattern = '(?m)^Spotify$'
 [[step]]
 kind = "do"
 prompt = "Print the titles of only the windows on workspace 1."
+note = "Inside `jq`, `|` pipes values between filters: `select(COND)` keeps matching items, and `.a.b` drills into nested objects."
 hint = "Pipe inside jq: `.[] | select(.workspace.id == 1) | .title`, with `-r`."
 answer = "jq -r '.[] | select(.workspace.id == 1) | .title' clients.json"
 explain = "`select(COND)` keeps an item only when the condition is true. `.workspace.id` reaches into the nested object."
@@ -80,7 +82,7 @@ type = "command_regex"
 pattern = '\bjq\b'
 [[step.check]]
 type = "output_regex"
-pattern = '\A\s*~/projects\s+Arch Wiki - Chromium\s*\z'
+pattern = '\A\s*"?~/projects"?\s+"?Arch Wiki - Chromium"?\s*\z'
 
 [[step]]
 kind = "do"
@@ -93,12 +95,14 @@ type = "command_regex"
 pattern = '\bjq\b'
 [[step.check]]
 type = "output_regex"
-pattern = '\A\s*obsidian\s*\z'
+pattern = '\A\s*"?obsidian"?\s*\z'
 
 [[step]]
 kind = "type"
 prompt = "Now do it live: list the class of every open window by piping `hyprctl` JSON into jq."
 hint = "`hyprctl -j clients | jq -r ...`"
 answer = "hyprctl -j clients | jq -r '.[].class'"
-accept = ['''^hyprctl -j clients \| jq -r ('\.\[\]\.class'|"\.\[\]\.class"|'\.\[\] \| \.class'|"\.\[\] \| \.class"|\.\[\]\.class)$''']
+accept = [
+  '''^hyprctl (-j clients|clients -j) ?\| ?jq (-r|--raw-output) ('\.\[\]\.class'|"\.\[\]\.class"|'\.\[\] ?\| ?\.class'|"\.\[\] ?\| ?\.class"|\.\[\]\.class)$''',
+]
 explain = "Add `| sort | uniq -c` to see how many windows each app has open."

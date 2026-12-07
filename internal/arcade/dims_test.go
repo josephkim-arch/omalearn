@@ -84,6 +84,9 @@ func TestDimensions(t *testing.T) {
 			}
 			d.tick(2)
 			shot("play")
+			d.key("esc")
+			shot("paused")
+			d.key("esc")
 			script(d, info.ID, shot)
 			for d.c.ph == phPlay {
 				d.tick(30)
@@ -92,6 +95,7 @@ func TestDimensions(t *testing.T) {
 			shot("results")
 			d.tick(int(celebrate/fast) + 2)
 			shot("results settled")
+			d.key("right")
 			d.key("enter")
 			shot("done")
 			if !g.Done() {
@@ -208,6 +212,11 @@ func TestReadable(t *testing.T) {
 			}
 			d.tick(20)
 			check("play")
+			d.key("esc")
+			check("paused")
+			d.key("left")
+			check("paused quit")
+			d.key("esc")
 			script(d, info.ID, func(label string) { check(label) })
 			for d.c.ph == phPlay {
 				d.tick(30)

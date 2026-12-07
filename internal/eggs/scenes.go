@@ -11,13 +11,13 @@ import (
 	"omalearn/internal/theme"
 )
 
-// scene draws Oma with a speech bubble, centred in the grid.
+// scene draws DHH with a speech bubble, centred in the grid.
 func scene(g *grid, m mascot.Mood, frame int, text string, p theme.Palette, dx int) {
 	sceneL(g, m, frame, text, text, p, dx, -1)
 }
 
 // sceneL is scene with the layout computed from a different (usually the
-// longest) text, so Oma stays put while the bubble's text changes. reveal >= 0
+// longest) text, so DHH stays put while the bubble's text changes. reveal >= 0
 // shows only that many non-space runes of text (typewriter).
 func sceneL(g *grid, m mascot.Mood, frame int, text, layout string, p theme.Palette, dx, reveal int) {
 	mw, mh := mascot.Width(), mascot.Height()
@@ -28,7 +28,7 @@ func sceneL(g *grid, m mascot.Mood, frame int, text, layout string, p theme.Pale
 	ls := mascot.BubbleLines(layout, min(g.w-mw-1, 44))
 	bw, bh := ansi.StringWidth(ls[0]), len(ls)
 	sh := max(mh, bh+1)
-	x := max(0, (g.w-mw-1-bw)/2) + dx
+	x := min(max(0, (g.w-mw-1-bw)/2)+dx, max(0, g.w-mw-1-bw))
 	y := (g.h - sh) / 2
 	if g.h < sh {
 		y = min(0, g.h-mh) // keep the face visible when short
@@ -40,16 +40,35 @@ func sceneL(g *grid, m mascot.Mood, frame int, text, layout string, p theme.Pale
 	g.bubble(x+mw+1, y+1, text, layout, min(g.w-mw-1, 44), p, reveal)
 }
 
-// sayAnim: Oma says msg (typewriter, 40 runes/s), animating its mood.
+// sayAnim: DHH says msg (typewriter, 40 runes/s), animating his mood.
 func sayAnim(m mascot.Mood, msg string, d time.Duration, p theme.Palette) *anim {
 	return newAnim(d, func(g *grid, t float64) {
 		sceneL(g, m, int(t*4), msg, msg, p, 0, int(t*40))
 	})
 }
 
-// panicAnim: rm -rf intercepted. Oma panics in a flashing red frame, then relaxes.
+// bubbleEnvelope returns a synthetic layout string whose bubble at maxW
+// encloses every candidate in both width and height, so changing text inside
+// an animation never makes the bubble border jump even when one candidate
+// wraps taller while another is wider.
+func bubbleEnvelope(maxW int, cands ...string) string {
+	bw, bh := 1, 1
+	for _, s := range cands {
+		ls := mascot.BubbleLines(s, maxW)
+		bw = max(bw, ansi.StringWidth(ls[0])-5)
+		bh = max(bh, len(ls)-2)
+	}
+	lines := make([]string, bh)
+	lines[0] = strings.Repeat("x", bw)
+	if bh > 1 {
+		lines[bh-1] = "x"
+	}
+	return strings.Join(lines, "\n")
+}
+
+// panicAnim: rm -rf intercepted. DHH panics in a flashing red frame, then relaxes.
 func panicAnim(cmd string, p theme.Palette, seed int64) *anim {
-	cries := []string{"NO NO NO NO", "Put the keyboard down!", "Not on my watch!", "ABORT ABORT"}
+	cries := []string{"NO NO NO NO", "Hands off the wheel!", "Not on my watch!", "ABORT ABORT"}
 	return newAnim(3800*time.Millisecond, func(g *grid, t float64) {
 		if t < 2.4 {
 			flash := int(t*6)%2 == 0
@@ -70,30 +89,40 @@ func panicAnim(cmd string, p theme.Palette, seed int64) *anim {
 				jit = 1
 			}
 			cry := cries[(int(t*1.6)+int(seed&3))%len(cries)]
-			sceneL(g, mascot.Oops, int(t*8), cry, "Put the keyboard down!", p, jit, -1)
+			layout := bubbleEnvelope(min(g.w-mascot.Width()-1, 44), cries...)
+			sceneL(g, mascot.Oops, int(t*8), cry, layout, p, jit, -1)
 			return
 		}
-		scene(g, mascot.Happy, int(t*3), "Phew. Intercepted. Nothing was deleted.", p, 0)
+		scene(g, mascot.Happy, int(t*3), "Phew. Caught the slide. Nothing was deleted.", p, 0)
 	})
 }
 
-// reportAnim: sudo. Oma files an incident report... to /dev/null.
+// reportAnim: sudo. DHH files an incident report... to /dev/null.
 func reportAnim(p theme.Palette, seed int64) *anim {
 	return newAnim(3400*time.Millisecond, func(g *grid, t float64) {
+		bar := strings.Repeat("█", 16)
+		done := "Report filed to /dev/null.\nZero bureaucracy here."
+		layout := bubbleEnvelope(min(g.w-mascot.Width()-1, 44),
+			done,
+			"Filing incident report\n"+bar,
+			"Filing incident report.\n"+bar,
+			"Filing incident report..\n"+bar,
+			"Filing incident report...\n"+bar,
+		)
 		if t < 2.1 {
 			frac := math.Min(1, t/1.8)
 			n := 16
 			fill := int(frac * float64(n))
-			bar := strings.Repeat("█", fill) + strings.Repeat("░", n-fill)
+			curBar := strings.Repeat("█", fill) + strings.Repeat("░", n-fill)
 			dots := strings.Repeat(".", int(t*3)%4) + strings.Repeat(" ", 3-int(t*3)%4)
-			sceneL(g, mascot.Think, int(t*3), "Filing incident report"+dots+"\n"+bar, "Report filed to /dev/null.\nNobody will ever read it.", p, 0, -1)
+			sceneL(g, mascot.Think, int(t*3), "Filing incident report"+dots+"\n"+curBar, layout, p, 0, -1)
 			return
 		}
-		scene(g, mascot.Happy, int(t*3), "Report filed to /dev/null.\nNobody will ever read it.", p, 0)
+		sceneL(g, mascot.Happy, int(t*3), done, layout, p, 0, -1)
 	})
 }
 
-// danceAnim: Oma dances across the panel with floating notes.
+// danceAnim: DHH dances across the panel with floating notes.
 func danceAnim(p theme.Palette, seed int64) *anim {
 	moods := []mascot.Mood{mascot.Cheer, mascot.Wave, mascot.Happy, mascot.Cheer}
 	notes := []rune{'♪', '♫'}
@@ -106,7 +135,7 @@ func danceAnim(p theme.Palette, seed int64) *anim {
 			y-- // hop on the beat
 		}
 		beat := int(t * 2)
-		// notes rise from where Oma was, drifting sideways
+		// notes rise from where DHH was, drifting sideways
 		cols := rainbow(p)
 		for k := 0; k < 14; k++ {
 			born := float64(k) * 0.3
@@ -123,7 +152,7 @@ func danceAnim(p theme.Palette, seed int64) *anim {
 	})
 }
 
-// zzzAnim: Oma naps; z's drift up and grow.
+// zzzAnim: DHH naps; z's drift up and grow.
 func zzzAnim(p theme.Palette) *anim {
 	return newAnim(4*time.Second, func(g *grid, t float64) {
 		mw, mh := mascot.Width(), mascot.Height()
@@ -136,7 +165,7 @@ func zzzAnim(p theme.Palette) *anim {
 			}
 			zx := x + mw + int(a*3) + int(math.Sin(a*3)*1.5)
 			zy := y - 1 - int(a*2.2)
-			if y < 2 { // no room above Oma: drift up from its side instead
+			if y < 2 { // no room above DHH: drift up from his side instead
 				zy = y + 2 - int(a*1.4)
 			}
 			r := 'z'

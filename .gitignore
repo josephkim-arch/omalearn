@@ -4,6 +4,7 @@
 *.test
 
 # local only
+/HANDOFF.md
 /docs/swarm/
 /video/node_modules/
 /video/tools/ref/

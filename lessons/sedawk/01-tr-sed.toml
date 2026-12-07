@@ -41,6 +41,7 @@ example = "sed -e 's/true/false/' -e 's/localhost/0.0.0.0/' app.conf"
 [[step]]
 kind = "do"
 prompt = "`report.txt` lines up its columns with runs of spaces. Print it with every run of spaces squeezed into a single space."
+note = "`tr` transforms characters on stdin (`< FILE`): `-s` squeezes repeats, `-d` deletes, `tr SET1 SET2` swaps characters."
 hint = "`tr` has a flag to *squeeze* repeated characters. Like all `tr` work, feed it the file on stdin."
 answer = "tr -s ' ' < report.txt"
 explain = "Squeezed text is easy to split with `cut -d' '`. awk (lesson 3) splits on runs of spaces by itself."
@@ -74,6 +75,7 @@ pattern = '^first line\nsecond line\nthird line\n$'
 [[step]]
 kind = "do"
 prompt = "Print `pets.txt` with the first `cat` on each line changed to `dog`."
+note = "`sed 's/OLD/NEW/[g]' FILE` replaces text (`g` = all per line). `-i` edits in place (`-i.bak` backs up); `s|a|b|` also works."
 hint = "`sed 's/OLD/NEW/' FILE`. Quote the script so the shell leaves it alone."
 answer = "sed 's/cat/dog/' pets.txt"
 explain = "Without a flag, `s` replaces only the first match on each line: the second `cat` survived."
@@ -107,6 +109,12 @@ choices = [
   "`port=9090`, and the old version is saved as `app.conf~`",
 ]
 correct = 1
+why = [
+  "sed is a stream editor — it only edits a file in place when you pass -i.",
+  "",
+  "There is no > redirect here, so nothing truncates or overwrites app.conf.",
+  "sed never makes backup files on its own; that takes -i with a suffix.",
+]
 explain = "sed is a filter: file in, edited text out on stdout. Only `-i` writes back. Never do `sed ... app.conf > app.conf`: the shell empties the file before sed reads it."
 
 [[step]]
@@ -141,6 +149,7 @@ text = "cache_dir=/srv/cache/app"
 [[step]]
 kind = "do"
 prompt = "Challenge: with a single `sed` command, edit `app.conf` in place so that `debug=true` becomes `debug=false` and `host=localhost` becomes `host=0.0.0.0`."
+note = "Run multiple `sed` edits in one pass with `-e 'CMD1' -e 'CMD2'`, or separate them with `;` inside one quoted script."
 hint = "Give sed two scripts with `-e ... -e ...`, or separate them with `;` inside one quoted script."
 answer = "sed -i -e 's/debug=true/debug=false/' -e 's/localhost/0.0.0.0/' app.conf"
 explain = "sed runs every command on every line in one pass, so one read of the file applies both edits."

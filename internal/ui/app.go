@@ -3,7 +3,6 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"omalearn/internal/lesson"
 	"omalearn/internal/mascot"
 	"omalearn/internal/progress"
+	"omalearn/internal/sound"
 	"omalearn/internal/theme"
 )
 
@@ -26,6 +26,7 @@ type screen int
 
 const (
 	scrHome screen = iota
+	scrTracks
 	scrLesson
 	scrDone
 	scrReview
@@ -33,7 +34,6 @@ const (
 	scrIntro
 	scrArcade
 	scrGame
-	scrTrophies
 	scrOptions
 )
 
@@ -42,8 +42,9 @@ type Config struct {
 	Version string
 	// Intro: "" = follow Settings.Intro (full on the very first run),
 	// "full" = force the full intro (--intro), "off" = skip it (--no-intro).
-	Intro string
-	Name  string // shown in the intro greeting ($USER)
+	Intro       string
+	Name        string // shown in the intro greeting ($USER)
+	RecordAudio bool   // record triggered sound cues (for tests)
 }
 
 // IntroPlan decides whether the intro plays and in which length.
@@ -74,25 +75,30 @@ type App struct {
 	scr      screen
 	themeMod time.Time
 
-	// home
-	track, lsn int
-	focusL     bool
-	greet      string      // mascot greeting, picked at launch
-	greetMood  mascot.Mood // mood while greeting
-	firstRun   bool
+	// home (main menu) & learning path browser
+	track, lsn  int
+	focusL      bool
+	menuSel     int
+	launchModal bool   // inline Continue / Start fresh choice on scrTracks
+	launchSel   int    // 0 = Continue from step N, 1 = Start fresh from step 1
+	lessonBack  screen // where leaving a lesson returns (scrHome, scrTracks or scrCheats)
+	dims        homeDims
+	greet       string // mascot greeting, picked at launch
+	firstRun    bool
+	homeBeat    int  // current index into homeScript
+	homeAnimGen int  // generation counter for homeAnimTick
+	homeAnimOn  bool // a homeAnimTick is currently scheduled
 
 	ls *lessonView
 	rv *reviewView
 	cs *cheatView
 	av *arcadeView
-	tv *trophyView
 	ov *optionsView
 	in *intro.Model
 	// introBack is where a replayed intro (from Options) returns to.
 	introBack screen
 
-	note      string    // footer note on screen (notes[:noteShown] joined)
-	noteAt    time.Time // when it went on screen
+	note      string // footer note on screen (notes[:noteShown] joined)
 	noteUntil time.Time
 	noteGen   int        // the expiry timer that counts
 	notes     []footNote // queue; the head is on screen
@@ -101,31 +107,47 @@ type App struct {
 	seq       int // Update counter: notes from one Update show together
 	pending   []tea.Cmd
 	frame     int
+	spinGen   int  // generation counter for spinTick
+	spinning  bool // a spinTick is currently scheduled
 
 	daily     dailyPick // today's challenge, fixed once picked
 	fx        fxLayer
-	combo     int // session first-try combo across steps
-	lastLevel int
-	held      *heldCeleb             // lesson celebration waiting for the done screen
-	launchAch []progress.Achievement // unlocked at launch, shown after the intro
+	sfx       *sound.Player
+	combo     int        // session first-try combo across steps
+	held      *heldCeleb // lesson celebration waiting for the done screen
+	shellHist []string   // practice-shell command history (session-only, capped)
 }
 
 // heldCeleb collects what finished at one moment so it plays as one banner.
 type heldCeleb struct {
 	lesson string // lesson title
 	track  string // track title, when the lesson finished its track
-	level  int    // new level, when it changed
 }
 
 type themeTick struct{}
-type spinTick struct{}
+type spinTick struct{ gen int }
+type homeAnimTick struct{ gen int }
 
 // New builds the app and records the launch (progress.Launch + launch event,
 // plus retroactive track badges).
 func New(cur *lesson.Curriculum, st *progress.State, cfg Config) *App {
+	steps := make(map[string]int)
+	for _, t := range cur.Tracks {
+		for _, l := range t.Lessons {
+			steps[l.ID] = len(l.Steps)
+		}
+	}
+	st.Migrate(steps)
+
 	a := &App{cur: cur, st: st, cfg: cfg, themeMod: theme.ModTime(), fx: newFxLayer()}
+	a.sfx = sound.New(sound.Config{
+		SFX:    st.Settings.Sound,
+		Record: cfg.RecordAudio,
+	})
 	a.sty = newStyles(theme.Load())
-	// Start on the track/lesson last worked on.
+	a.dims = measureHome(cur)
+	// Start on the track/lesson last worked on (or the first unfinished lesson
+	// on that track if the last one is already finished).
 	if l := cur.Lesson(st.LastLesson); l != nil {
 		for ti, t := range cur.Tracks {
 			for li, x := range t.Lessons {
@@ -135,15 +157,19 @@ func New(cur *lesson.Curriculum, st *progress.State, cfg Config) *App {
 			}
 		}
 	}
-	a.firstRun = st.Launch()
-	ach := st.Record(progress.Event{Kind: "launch"})
-	for _, t := range cur.Tracks {
-		if st.TracksDone[t.ID] == "" && st.TrackComplete(lessonIDs(t)) {
-			ach = append(ach, st.Record(progress.Event{Kind: "track", Track: t.ID})...)
+	if len(cur.Tracks) > 0 {
+		t := a.curTrack()
+		if a.lsn >= len(t.Lessons) || (len(t.Lessons) > 0 && st.Finished[t.Lessons[a.lsn].ID] != "") {
+			a.lsn = a.trackTarget(t)
 		}
 	}
-	a.launchAch = ach
-	a.lastLevel, _ = st.Level()
+	a.firstRun = st.Launch()
+	st.Record(progress.Event{Kind: "launch"})
+	for _, t := range cur.Tracks {
+		if st.TracksDone[t.ID] == "" && st.TrackComplete(lessonIDs(t)) {
+			st.Record(progress.Event{Kind: "track", Track: t.ID})
+		}
+	}
 	a.pickGreeting(time.Now())
 	if play, short := IntroPlan(cfg.Intro, st.Settings.Intro, a.firstRun); play {
 		a.in = intro.New(a.sty.pal, a.introOptions(short))
@@ -155,6 +181,25 @@ func New(cur *lesson.Curriculum, st *progress.State, cfg Config) *App {
 	return a
 }
 
+// Close releases app-owned resources (such as the background audio stream).
+func (a *App) Close() {
+	if a.sfx != nil {
+		a.sfx.Close()
+	}
+}
+
+func (a *App) playCue(c sound.Cue) {
+	if a.sfx != nil {
+		a.sfx.Play(c)
+	}
+}
+
+func (a *App) playCombo(n int) {
+	if a.sfx != nil {
+		a.sfx.PlayCombo(n)
+	}
+}
+
 func lessonIDs(t *lesson.Track) []string {
 	ids := make([]string, len(t.Lessons))
 	for i, l := range t.Lessons {
@@ -163,13 +208,58 @@ func lessonIDs(t *lesson.Track) []string {
 	return ids
 }
 
+func (a *App) courseProgress() (done, total int) {
+	for _, t := range a.cur.Tracks {
+		total += len(t.Lessons)
+		done += a.trackDone(t)
+	}
+	return done, total
+}
+
 func (a *App) introOptions(short bool) intro.Options {
-	lvl, _ := a.st.Level()
-	g := fmt.Sprintf("Lv %d · %s", lvl, progress.Rank(lvl))
+	done, total := a.courseProgress()
+	g := fmt.Sprintf("%d hands-on lessons", total)
+	if done > 0 {
+		g = fmt.Sprintf("%d/%d lessons done", done, total)
+	}
 	if n := a.st.CurrentStreak(); n > 0 {
 		g += fmt.Sprintf(" · %d-day streak", n)
 	}
-	return intro.Options{Short: short, Version: a.cfg.Version, Name: a.cfg.Name, Greeting: g, Tracks: len(a.cur.Tracks)}
+	return intro.Options{
+		Short:    short,
+		Version:  a.cfg.Version,
+		Name:     a.cfg.Name,
+		Greeting: g,
+		Tracks:   len(a.cur.Tracks),
+		OnAudio:  a.introAudio,
+	}
+}
+
+func (a *App) introAudio(cue string) {
+	switch cue {
+	case "intro_boot":
+		a.playCue(sound.CueIntroBoot)
+	case "intro_tick":
+		a.playCue(sound.CueIntroTick)
+	case "intro_glitch":
+		a.playCue(sound.CueIntroGlitch)
+	case "intro_warp":
+		a.playCue(sound.CueIntroWarp)
+	case "intro_decode":
+		a.playCue(sound.CueIntroDecode)
+	case "intro_reveal":
+		a.playCue(sound.CueIntroReveal)
+	case "intro_short":
+		a.playCue(sound.CueIntroShort)
+	case "intro_type":
+		a.playCue(sound.CueIntroType)
+	case "intro_skip":
+		if a.sfx != nil {
+			a.sfx.StopIntro()
+		}
+	case "intro_confirm":
+		a.playCue(sound.CueOpen)
+	}
 }
 
 // pickGreeting chooses the home greeting once (Views stay deterministic).
@@ -187,18 +277,23 @@ func (a *App) pickGreeting(now time.Time) {
 		ev = "evening"
 	}
 	a.greet = mascot.Line(ev, now.UnixNano())
-	a.greetMood = mascot.Wave
 }
 
-// enterHome switches to the home screen and replays its arrival animation.
+// enterHome switches to the Main Menu screen and replays its arrival animation.
 func (a *App) enterHome() {
 	a.scr = scrHome
-	if a.launchAch != nil {
-		a.achieve(a.launchAch)
-		a.launchAch = nil
-	}
+	a.launchModal = false
 	a.flushHeld()
 	a.startShimmer()
+	a.startHomeAnim()
+}
+
+// openTracks opens the unified Learning Path (Tracks & Lessons) browser.
+func (a *App) openTracks() tea.Cmd {
+	a.stopHomeAnim()
+	a.scr = scrTracks
+	a.launchModal = false
+	return nil
 }
 
 func (a *App) Init() tea.Cmd {
@@ -212,6 +307,7 @@ func (a *App) Init() tea.Cmd {
 
 // playIntro replays the intro now (Options), then returns to back.
 func (a *App) playIntro(short bool, back screen) tea.Cmd {
+	a.stopHomeAnim()
 	a.clearFx()
 	a.in = intro.New(a.sty.pal, a.introOptions(short))
 	a.scr, a.introBack = scrIntro, back
@@ -222,8 +318,24 @@ func themeTickCmd() tea.Cmd {
 	return tea.Tick(2*time.Second, func(time.Time) tea.Msg { return themeTick{} })
 }
 
-func spinCmd() tea.Cmd {
-	return tea.Tick(90*time.Millisecond, func(time.Time) tea.Msg { return spinTick{} })
+func spinCmd(gen int) tea.Cmd {
+	return tea.Tick(90*time.Millisecond, func(time.Time) tea.Msg { return spinTick{gen: gen} })
+}
+
+// startSpin starts the spinner tick chain if none is already running.
+func (a *App) startSpin() tea.Cmd {
+	if a.spinning {
+		return nil
+	}
+	a.spinGen++
+	a.spinning = true
+	return spinCmd(a.spinGen)
+}
+
+// stopSpin invalidates any in-flight spinner tick chain.
+func (a *App) stopSpin() {
+	a.spinGen++
+	a.spinning = false
 }
 
 func (a *App) renderer(w int) *glamour.TermRenderer {
@@ -239,70 +351,31 @@ func (a *App) save() {
 	}
 }
 
-// record sends a progress event and shows what it unlocked.
+// record silently updates progress counters (no trophy popups).
 func (a *App) record(ev progress.Event) {
-	a.achieve(a.st.Record(ev))
+	a.st.Record(ev)
 }
 
-// checkLevel notices level changes after any XP gain (steps, combo bonus,
-// reviews, games, eggs, the daily challenge) and celebrates them.
-func (a *App) checkLevel() {
-	lvl, _ := a.st.Level()
-	if lvl <= a.lastLevel {
-		a.lastLevel = max(a.lastLevel, lvl)
-		return
-	}
-	a.lastLevel = lvl
-	a.record(progress.Event{Kind: "level", Level: lvl})
-	a.save()
-	if a.held != nil {
-		a.held.level = lvl
-		return
-	}
-	a.levelUp(lvl)
-}
-
-func rankLine(lvl int) string {
-	r := progress.Rank(lvl)
-	if lvl > 1 && progress.Rank(lvl-1) != r {
-		return "new rank: " + r
-	}
-	return r
-}
-
-func (a *App) levelUp(lvl int) {
-	if !a.effectsOn() {
-		a.flash(fmt.Sprintf("level %d · %s", lvl, progress.Rank(lvl)))
-		return
-	}
-	a.celebrate("levelup", fmt.Sprintf("LEVEL %d", lvl), rankLine(lvl))
-}
-
-// flushHeld plays a held lesson/track/level celebration as one banner.
+// flushHeld plays a held lesson/track celebration as one banner.
 func (a *App) flushHeld() {
 	h := a.held
 	if h == nil {
 		return
 	}
 	a.held = nil
-	var sub []string
-	kind, text := "lesson", "LESSON COMPLETE"
+	kind, text, sub := "lesson", "LESSON COMPLETE", h.lesson
 	if h.track != "" {
-		kind, text = "track", "TRACK COMPLETE"
-		sub = append(sub, h.track)
-	} else if h.lesson != "" {
-		sub = append(sub, h.lesson)
+		kind, text, sub = "track", "TRACK COMPLETE", h.track
 	}
-	if h.level > 0 {
-		sub = append(sub, fmt.Sprintf("level %d · %s", h.level, progress.Rank(h.level)))
+	if h.track != "" {
+		a.playCue(sound.CueLevelUp)
+	} else if h.lesson != "" {
+		a.playCue(sound.CueComplete)
 	}
 	if !a.effectsOn() {
-		if h.level > 0 {
-			a.flash(fmt.Sprintf("level %d · %s", h.level, progress.Rank(h.level)))
-		}
 		return
 	}
-	a.celebrate(kind, text, strings.Join(sub, "  ·  "))
+	a.celebrate(kind, text, sub)
 }
 
 // busy reports whether any timer-driven chain is running: the fx ticker, the
@@ -325,7 +398,6 @@ func (a *App) busy() bool {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.seq++
 	cmd := a.update(msg)
-	a.checkLevel()
 	cmds := append(a.pending, cmd, a.kick())
 	a.pending = nil
 	return a, tea.Batch(cmds...)
@@ -361,6 +433,9 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		if a.cs != nil {
 			a.cs.layout(a)
 		}
+		if a.rv != nil {
+			a.rv.layout(a)
+		}
 		if a.scr == scrGame && a.av != nil && !a.tooSmall() {
 			return a.av.resume(a)
 		}
@@ -374,6 +449,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 	case animTick:
 		a.onTick(msg.at)
 		return nil
+	case homeAnimTick:
+		return a.onHomeAnimTick(msg.gen)
 	case noteExpire:
 		if msg.gen == a.noteGen {
 			a.noteDone()
@@ -385,21 +462,40 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case spinTick:
+		if msg.gen != 0 && msg.gen != a.spinGen {
+			return nil
+		}
 		a.frame++
 		if a.ls != nil {
 			a.ls.pollLive(a)
 		}
-		if a.ls != nil && a.ls.busy {
-			return spinCmd()
+		if a.scr == scrLesson && a.ls != nil && a.ls.busy {
+			if msg.gen == 0 && a.spinning {
+				return nil
+			}
+			a.spinning = true
+			if msg.gen == 0 {
+				a.spinGen++
+			}
+			return spinCmd(a.spinGen)
+		}
+		if msg.gen == 0 || msg.gen == a.spinGen {
+			a.spinning = false
 		}
 		return nil
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
-			// As in a shell: ctrl+c stops a running practice command; with
-			// nothing running it quits.
-			if a.scr == scrLesson && a.ls != nil && a.ls.running {
-				a.ls.cancel()
-				return nil
+			// As in a shell: ctrl+c stops a running practice command or
+			// cancels an open history search; with nothing active it quits.
+			if a.scr == scrLesson && a.ls != nil {
+				if a.ls.running {
+					a.ls.cancel()
+					return nil
+				}
+				if a.ls.rs {
+					a.ls.cancelRS(a)
+					return nil
+				}
 			}
 			a.save()
 			return tea.Quit
@@ -434,6 +530,8 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		return cmd
+	case scrTracks:
+		return a.updateTracks(msg)
 	case scrLesson, scrDone:
 		return a.ls.update(a, msg)
 	case scrReview:
@@ -442,8 +540,6 @@ func (a *App) update(msg tea.Msg) tea.Cmd {
 		return a.cs.update(a, msg)
 	case scrArcade, scrGame:
 		return a.av.update(a, msg)
-	case scrTrophies:
-		return a.tv.update(a, msg)
 	case scrOptions:
 		return a.ov.update(a, msg)
 	}
@@ -464,6 +560,8 @@ func (a *App) render() string {
 			a.sty.title.Render("omalearn")+"\n"+lipgloss.NewStyle().Align(lipgloss.Center).Render(a.sty.faint.Render(msg)))
 	}
 	switch a.scr {
+	case scrTracks:
+		return a.tracksView()
 	case scrLesson:
 		return a.ls.view(a)
 	case scrDone:
@@ -474,8 +572,6 @@ func (a *App) render() string {
 		return a.cs.view(a)
 	case scrArcade, scrGame:
 		return a.av.view(a)
-	case scrTrophies:
-		return a.tv.view(a)
 	case scrOptions:
 		return a.ov.view(a)
 	}
@@ -496,90 +592,124 @@ func (a *App) View() tea.View {
 	return v
 }
 
-// ── header / footer ─────────────────────────────────────────────
+// ── header / footer (drawn by dock.go) ──────────────────────────
 
-// header is the top line: badge and crumb at the left, right (default: the
-// stats line) at the right. The crumb is cut to make room for right; right
-// is dropped only when that would leave the crumb under 12 cells.
-func (a *App) header(crumb, right string) string {
-	badge := a.sty.badge.Render("omalearn")
-	if right == "" {
-		right = a.statsLine()
+// fitCrumb fits a breadcrumb into room cells, dropping leading " › " segments
+// into "…" before ever touching the final segment (which falls back to fitText
+// only if it alone exceeds room).
+func (a *App) fitCrumb(crumb string, room int) string {
+	if room <= 0 || crumb == "" {
+		return ""
 	}
-	room := a.w - 2 - lipgloss.Width(badge) - 1 - lipgloss.Width(right) - 2
-	if room < 12 {
-		right, room = "", a.w-2-lipgloss.Width(badge)-1
+	if lipgloss.Width(crumb) <= room {
+		return crumb
 	}
-	left := badge + " " + xansi.Truncate(crumb, max(0, room), "…")
-	gap := a.w - lipgloss.Width(left) - lipgloss.Width(right) - 2
-	return exact(" "+left+strings.Repeat(" ", max(0, gap))+right+" ", a.w)
+	plain := xansi.Strip(crumb)
+	segs := splitCrumb(crumb, plain)
+	if len(segs) > 1 {
+		ell, sep := "…", " › "
+		if plain != crumb {
+			ell, sep = a.sty.faint.Render("…"), a.sty.faint.Render(" › ")
+		}
+		for drop := 1; drop < len(segs); drop++ {
+			cand := ell + sep + strings.Join(segs[drop:], sep)
+			if lipgloss.Width(cand) <= room {
+				return cand
+			}
+		}
+	}
+	last := segs[len(segs)-1]
+	if lipgloss.Width(last) <= room {
+		return last
+	}
+	return fitStyledText(last, room)
 }
 
-func (a *App) statsLine() string {
-	s := a.sty
-	lvl, frac := a.st.Level()
-	streak := a.st.CurrentStreak()
-	fire := s.faint.Render("󰈸 " + fmt.Sprint(streak))
-	if streak > 0 {
-		fire = s.warn.Render("󰈸 " + fmt.Sprint(streak))
+// splitCrumb splits a possibly ANSI-styled breadcrumb on " › ", keeping each
+// segment's styling intact.
+func splitCrumb(crumb, plain string) []string {
+	parts := strings.Split(plain, " › ")
+	if len(parts) <= 1 {
+		return []string{crumb}
 	}
-	parts := []string{
-		fire,
-		s.title.Render(fmt.Sprintf("Lv %d", lvl)) + " " + s.bar(8, frac, s.accent) + " " + s.faint.Render(fmt.Sprintf("%d xp", a.st.XP)),
+	if plain == crumb {
+		return parts
 	}
-	if n := len(a.dueCards()); n > 0 {
-		parts = append(parts, s.info.Render(fmt.Sprintf("󰑓 %d due", n)))
+	sepW := xansi.StringWidth(" › ")
+	out := make([]string, len(parts))
+	col := 0
+	for i, p := range parts {
+		w := xansi.StringWidth(p)
+		out[i] = xansi.Cut(crumb, col, col+w)
+		col += w + sepW
 	}
-	return strings.Join(parts, s.faint.Render("  ·  "))
+	return out
+}
+
+// fitStyledText runs fitText on plain text while preserving a uniform leading
+// SGR style when present.
+func fitStyledText(s string, w int) string {
+	plain := xansi.Strip(s)
+	fitted := fitText(plain, w)
+	if plain == s || fitted == "" {
+		return fitted
+	}
+	if pre := leadingSGR(s); pre != "" {
+		return pre + fitted + "\x1b[m"
+	}
+	return fitted
+}
+
+// leadingSGR returns the active SGR escape sequence(s) immediately preceding
+// the first visible character of s.
+func leadingSGR(s string) string {
+	open := ""
+	for strings.HasPrefix(s, "\x1b[") {
+		loc := sgrSeq.FindStringSubmatchIndex(s)
+		if loc == nil || loc[0] != 0 {
+			break
+		}
+		full := s[loc[0]:loc[1]]
+		p := s[loc[2]:loc[3]]
+		switch {
+		case p == "" || p == "0":
+			open = ""
+		case strings.HasPrefix(p, "0;"):
+			open = full
+		default:
+			open += full
+		}
+		s = s[loc[1]:]
+	}
+	return open
 }
 
 func (a *App) noteActive() bool { return a.note != "" && time.Now().Before(a.noteUntil) }
 
-// keysRoom is the footer width left for key hints (beside an active note).
-func (a *App) keysRoom() int {
-	if a.noteActive() {
-		return a.w - 2 - lipgloss.Width(a.note) - 3
+// plural is "1 day", "3 days".
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
 	}
-	return a.w - 2
-}
-
-// footer shows key hints and, at the right, the current note.
-func (a *App) footer(keys string) string {
-	if a.noteActive() {
-		t := a.sty.ok.Render(a.note)
-		gap := a.w - lipgloss.Width(keys) - lipgloss.Width(t) - 2
-		if gap > 1 {
-			return exact(" "+keys+strings.Repeat(" ", gap)+t, a.w)
-		}
-		return exact(" "+t, a.w)
-	}
-	return exact(" "+keys, a.w)
-}
-
-// footerKeys is footer(keysFit(...)), leaving room for the note.
-func (a *App) footerKeys(pairs ...string) string {
-	return a.footer(a.sty.keysFit(a.keysRoom(), pairs...))
-}
-
-func userName() string {
-	for _, k := range []string{"USER", "LOGNAME"} {
-		if v := os.Getenv(k); v != "" {
-			return v
-		}
-	}
-	return ""
+	return fmt.Sprintf("%d %ss", n, unit)
 }
 
 // ── navigation helpers ──────────────────────────────────────────
 
 func (a *App) curTrack() *lesson.Track { return a.cur.Tracks[a.track] }
 
-// dueCards are the review cards due now whose step still exists (a lesson
-// that lost a step leaves a card nothing can show).
+// validCard reports whether id resolves to an existing quiz/type review card.
+func (a *App) validCard(id string) bool {
+	l, si, ok := a.cur.Step(id)
+	return ok && l.Steps[si].IsCard()
+}
+
+// dueCards are the review cards due now whose step still exists and is a card
+// (a lesson that lost or changed a step leaves a card nothing can show).
 func (a *App) dueCards() []string {
 	var ids []string
 	for _, id := range a.st.Due() {
-		if _, _, ok := a.cur.Step(id); ok {
+		if a.validCard(id) {
 			ids = append(ids, id)
 		}
 	}
@@ -621,18 +751,43 @@ func (a *App) nextLesson() *lesson.Lesson {
 }
 
 func (a *App) openLesson(l *lesson.Lesson) tea.Cmd {
-	ls, cmd := newLessonView(a, l, -1)
+	return a.openLessonFrom(l, false, scrHome)
+}
+
+func (a *App) openLessonFrom(l *lesson.Lesson, fresh bool, back screen) tea.Cmd {
+	a.stopHomeAnim()
+	a.lessonBack = back
+	ls, cmd := newLessonView(a, l, -1, fresh)
 	a.ls, a.scr = ls, scrLesson
 	return cmd
 }
 
+// openLessonAt opens a lesson directly on a specific step index (e.g. from the
+// Cheat sheet Practice button jumping straight to the step that teaches a command).
+func (a *App) openLessonAt(l *lesson.Lesson, step int, back screen) tea.Cmd {
+	a.stopHomeAnim()
+	a.lessonBack = back
+	ls, cmd := newLessonViewAt(a, l, -1, step, false)
+	a.ls, a.scr = ls, scrLesson
+	return cmd
+}
+
+func (a *App) openCheats() tea.Cmd {
+	a.stopHomeAnim()
+	a.cs = newCheatView(a)
+	a.scr = scrCheats
+	return a.cs.input.Focus()
+}
+
 func (a *App) openReview() tea.Cmd {
+	a.stopHomeAnim()
 	a.rv = newReviewView(a)
 	a.scr = scrReview
 	return a.rv.focus()
 }
 
 func (a *App) openArcade() tea.Cmd {
+	a.stopHomeAnim()
 	if a.av == nil {
 		a.av = newArcadeView(a)
 	}
@@ -642,13 +797,8 @@ func (a *App) openArcade() tea.Cmd {
 	return nil
 }
 
-func (a *App) openTrophies() tea.Cmd {
-	a.tv = newTrophyView(a)
-	a.scr = scrTrophies
-	return nil
-}
-
 func (a *App) openOptions() tea.Cmd {
+	a.stopHomeAnim()
 	a.ov = &optionsView{}
 	a.scr = scrOptions
 	return nil

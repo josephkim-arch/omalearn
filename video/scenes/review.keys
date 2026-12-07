@@ -1,0 +1,11 @@
+# spaced repetition: a type card with one near-miss retry, then a quiz card
+wf 'Main Menu'; w 1.6
+k Down; w 0.45; k Down; mark review-row; w 1.0
+k Enter; wf 'card 1 of 2'
+has 'TYPE' || bail   # the deck is shuffled: the type card must come first
+mark type-card; w 2.6
+t 'tldr tra'; w 0.45; k Enter; wf 'Close'; mark near-miss; w 2.8
+k BSpace; w 0.18; k BSpace; w 0.3; t 'ar'; w 0.45; k Enter; wf 'Box 1 → 2'; mark box-up; w 3.4
+k Enter; wf 'card 2 of 2'; mark quiz-card; w 2.6
+pick 'Ctrl\+R, type rsync'; wf 'Box 2 → 3'; mark quiz-right; w 3.4
+k Enter; wf 'Review done'; mark done; w 4.5

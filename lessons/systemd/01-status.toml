@@ -51,7 +51,13 @@ choices = [
   "It is a timer, not a service.",
 ]
 correct = 1
-explain = "*Enabled* is about boot, *active* is about now. They are independent: someone started this unit by hand, or another unit pulled it in. `static` means it has no install section and only starts when something else needs it."
+why = [
+  "active (running) means it is healthy right now; disabled isn't an error.",
+  "",
+  "That flips both fields: disabled is the boot state, active is right now.",
+  "Both services and timers can be disabled while active; look at the suffix.",
+]
+explain = "*Enabled* is about boot, *active* is about now — they're independent. (`static` units have no install section and only start when needed by another unit.)"
 
 [[step]]
 kind = "explore"
@@ -62,9 +68,14 @@ explain = "`is-active` prints one word and sets the exit code, which makes it ha
 [[step]]
 kind = "type"
 prompt = "Something feels broken after an update. List every unit that failed."
+note = "`systemctl list-units` lists loaded units; `--failed` (or `--state=failed`) filters to units that failed to start or crashed."
 hint = "There is a dedicated flag for units in the *failed* state."
 answer = "systemctl --failed"
-accept = ['^systemctl (list-units )?--failed( --no-pager)?$', '^systemctl (list-units )?--state=failed( --no-pager)?$', '^systemctl --no-pager (list-units )?--failed$']
+accept = [
+  '^systemctl (list-units )?--failed( --no-pager)?$',
+  '^systemctl (list-units )?--state[= ]failed( --no-pager)?$',
+  '^systemctl --no-pager (list-units )?(--failed|--state[= ]failed)$',
+]
 explain = "`systemctl --failed` is short for `systemctl list-units --failed`. An empty list is good news. For each failed unit, `systemctl status UNIT` and its logs tell you why."
 
 [[step]]

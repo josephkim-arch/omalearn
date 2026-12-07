@@ -15,7 +15,7 @@ import (
 	"omalearn/internal/theme"
 )
 
-// Preview harness for eyeballing Oma in a real terminal (e.g. tmux):
+// Preview harness for eyeballing DHH in a real terminal (e.g. tmux):
 //
 //	go test -c -o $SCRATCH/mascotprev ./internal/mascot
 //	MASCOTPREVIEW=1 $SCRATCH/mascotprev -test.run '^TestPreview$'
@@ -76,7 +76,7 @@ type preview struct {
 
 type frameMsg struct{}
 
-// 4 fps: the frame rate a host would animate Oma at.
+// 4 fps: the frame rate a host would animate DHH at.
 func frameTick() tea.Cmd {
 	return tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return frameMsg{} })
 }
@@ -124,7 +124,7 @@ func (m *preview) View() tea.View {
 			tabs = append(tabs, faint.Render(" "+name+" "))
 		}
 	}
-	head := acc.Render("Oma preview ") + strings.Join(tabs, " ") + faint.Render(fmt.Sprintf("  seed %d frame %d", m.seed, m.frame))
+	head := acc.Render("DHH preview ") + strings.Join(tabs, " ") + faint.Render(fmt.Sprintf("  seed %d frame %d", m.seed, m.frame))
 	var body []string
 	switch pages[m.page] {
 	case "moods":

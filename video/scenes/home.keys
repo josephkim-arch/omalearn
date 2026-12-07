@@ -1,1 +1,10 @@
-w 14
+# a learner two tracks in: Main Menu, then the Learning Path browser
+wf 'Main Menu'; mark home; w 3.2
+k Down; w 0.55; k Down; mark review-row; w 0.9; k Down; w 0.7
+k Up; w 0.3; k Up; w 0.3; k Up; w 0.9
+k Enter; wf 'Tracks ›'; mark tracks; w 2.4
+k Left; w 0.9
+for i in 1 2 3 4 5 6 7 8 9 10; do k Down; w 0.34; done; mark last-track; w 0.9
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do k Up; w 0.16; done; mark first-track; w 1.0
+k Right; wf 'Tracks › First Steps'; mark first-steps; w 0.9
+k Down; w 0.5; k Down; w 0.5; k Down; w 2.2

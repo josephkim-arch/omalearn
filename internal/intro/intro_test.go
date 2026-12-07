@@ -38,15 +38,24 @@ func TestViewDimensions(t *testing.T) {
 			for _, sz := range sizes {
 				w, h := sz[0], sz[1]
 				m := New(p, opts(short))
-				for i := 0; !m.Done() && i < 400; i++ {
+				for i := 0; !m.Ready() && i < 400; i++ {
 					if i%3 == 0 {
 						check(t, m.View(w, h), w, h, m.Elapsed())
 					}
 					m.Advance(33 * time.Millisecond)
 				}
-				if !m.Done() {
-					t.Fatalf("intro (short=%v) never finished", short)
+				if !m.Ready() {
+					t.Fatalf("intro (short=%v) never reached ready prompt", short)
 				}
+				// Linger on "press any key" — must not auto-skip.
+				for i := 0; i < 60; i++ {
+					m.Advance(33 * time.Millisecond)
+				}
+				if m.Done() {
+					t.Fatalf("intro (short=%v) auto-finished without a key press", short)
+				}
+				check(t, m.View(w, h), w, h, m.Elapsed())
+				m.Skip()
 				check(t, m.View(w, h), w, h, m.Elapsed())
 			}
 		}
@@ -70,14 +79,21 @@ func TestTimeline(t *testing.T) {
 	for _, c := range []struct {
 		short    bool
 		min, max float64
-	}{{false, 5.5, 7}, {true, 1.3, 2.2}} {
+	}{{false, 4.5, 5.6}, {true, 1.0, 1.5}} {
 		m := New(theme.Fallback, opts(c.short))
 		m.View(80, 24)
-		for !m.Done() {
+		for !m.Ready() {
 			m.Advance(33 * time.Millisecond)
 		}
 		if s := m.Elapsed().Seconds(); s < c.min || s > c.max {
-			t.Errorf("short=%v finished at %.2fs, want %.1f-%.1f", c.short, s, c.min, c.max)
+			t.Errorf("short=%v reached ready at %.2fs, want %.1f-%.1f", c.short, s, c.min, c.max)
+		}
+		// Must stay on "press any key" until a key is pressed (even 10s later).
+		for i := 0; i < 300; i++ {
+			m.Advance(33 * time.Millisecond)
+		}
+		if m.Done() {
+			t.Errorf("short=%v auto-dismissed without key press", c.short)
 		}
 	}
 }
@@ -121,6 +137,69 @@ func TestKeySkipsAndTicks(t *testing.T) {
 	out := ansi.Strip(m.View(120, 40))
 	if !strings.Contains(out, "press any key") || !strings.Contains(out, "learner") {
 		t.Fatalf("skip should show the final frame:\n%s", out)
+	}
+	if !strings.Contains(out, "Learn Omarchy & the Linux CLI — with DHH") {
+		t.Fatalf("final frame missing slogan:\n%s", out)
+	}
+}
+
+func TestIntroAudioCues(t *testing.T) {
+	// Full intro emits every phase cue in order.
+	var full []string
+	o := opts(false)
+	o.OnAudio = func(c string) { full = append(full, c) }
+	m := New(theme.Fallback, o)
+	m.Init()
+	for !m.Ready() {
+		m.Advance(33 * time.Millisecond)
+	}
+	wantOrder := []string{"intro_boot", "intro_tick", "intro_glitch", "intro_warp", "intro_decode", "intro_reveal", "intro_type"}
+	pos := 0
+	for _, c := range full {
+		if pos < len(wantOrder) && c == wantOrder[pos] {
+			pos++
+		}
+	}
+	if pos != len(wantOrder) {
+		t.Fatalf("full intro cues %v missing ordered sequence %v", full, wantOrder)
+	}
+	// Pressing a key after ready emits intro_confirm (not intro_skip).
+	m.Skip()
+	if full[len(full)-1] != "intro_confirm" {
+		t.Fatalf("post-ready key cues = %v, want trailing intro_confirm", full)
+	}
+
+	// Short intro emits intro_short + intro_type.
+	var short []string
+	os2 := opts(true)
+	os2.OnAudio = func(c string) { short = append(short, c) }
+	ms := New(theme.Fallback, os2)
+	ms.Init()
+	for !ms.Ready() {
+		ms.Advance(33 * time.Millisecond)
+	}
+	hasShort, hasType := false, false
+	for _, c := range short {
+		if c == "intro_short" {
+			hasShort = true
+		}
+		if c == "intro_type" {
+			hasType = true
+		}
+	}
+	if !hasShort || !hasType {
+		t.Fatalf("short intro cues = %v, want intro_short and intro_type", short)
+	}
+
+	// Skipping emits intro_skip.
+	var skipped []string
+	os3 := opts(false)
+	os3.OnAudio = func(c string) { skipped = append(skipped, c) }
+	mk := New(theme.Fallback, os3)
+	mk.Init()
+	mk.Skip()
+	if len(skipped) == 0 || skipped[len(skipped)-1] != "intro_skip" {
+		t.Fatalf("Skip cues = %v, want trailing intro_skip", skipped)
 	}
 }
 

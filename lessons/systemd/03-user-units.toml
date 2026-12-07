@@ -42,6 +42,7 @@ explain = "The *Loaded* line points into `/usr/lib/systemd/user/`, where package
 [[step]]
 kind = "do"
 prompt = "Your home has a unit file `hello.service`. Move it into the directory where systemd looks for your own user units (create the directory first)."
+note = "User units run in your login session without `sudo` (`systemctl --user ...`). Put personal unit files in `~/.config/systemd/user/`."
 hint = "`mkdir -p ~/.config/systemd/user`, then `mv` the file there. Join the two with `&&`."
 answer = "mkdir -p ~/.config/systemd/user && mv hello.service ~/.config/systemd/user/"
 setup = ["""cat > ~/hello.service <<'UNIT'
@@ -88,6 +89,12 @@ choices = [
   "It is discarded.",
 ]
 correct = 0
+why = [
+  "",
+  "That's classic cron's behavior; systemd never emails service output.",
+  "systemd doesn't create log files beside .timer or .service unit files.",
+  "By default systemd captures a service's output rather than discarding it.",
+]
 explain = "Everything a unit prints lands in the journal, tagged with the unit name. Unlike cron, nothing is emailed. The next lesson covers reading it."
 
 [[step]]
@@ -95,5 +102,13 @@ kind = "type"
 prompt = "Challenge: enable your `hello` user service and start it right away, in one command."
 hint = "`--user`, `enable`, and the flag that also starts it now."
 answer = "systemctl --user enable --now hello"
-accept = ['^systemctl --user enable --now hello(\.service)?$', '^systemctl --user --now enable hello(\.service)?$', '^systemctl --user enable hello(\.service)? --now$', '^systemctl enable --user --now hello(\.service)?$']
+accept = [
+  '^systemctl --user enable --now hello(\.service)?$',
+  '^systemctl --user --now enable hello(\.service)?$',
+  '^systemctl --now --user enable hello(\.service)?$',
+  '^systemctl --user enable hello(\.service)? --now$',
+  '^systemctl enable --user --now hello(\.service)?$',
+  '^systemctl enable --now --user hello(\.service)?$',
+  '^systemctl enable hello(\.service)? (--user --now|--now --user)$',
+]
 explain = "It runs once now and at each login. `journalctl --user -u hello` would show `hello from systemd`."

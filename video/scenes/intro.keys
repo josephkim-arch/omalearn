@@ -1,3 +1,5 @@
-w 9
-k q
-w 0.8
+# the full intro (boot, warp, decode, logo lock), a key, then the first-run Main Menu
+wf 'press any key' 25; mark press-any-key; w 2.6
+k Enter; mark key; wf 'Main Menu' 10; mark home
+w 1.5; has "I'm DHH" || bail   # 1 welcome line in 8 introduces him
+w 7

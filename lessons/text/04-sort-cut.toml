@@ -39,6 +39,7 @@ example = "tr a-z A-Z < notes.txt"
 [[step]]
 kind = "do"
 prompt = "Sort the numbers in `data/scores.txt` from smallest to largest."
+note = "`sort FILE` orders lines alphabetically by default; pass `-n` for numeric order, `-r` to reverse, or `-u` to drop duplicates."
 hint = "Plain `sort` compares text. One flag makes it compare numbers."
 answer = "sort -n data/scores.txt"
 explain = "Add `-r` for largest first. `-h` sorts human sizes like 2K, 1M, 3G."
@@ -61,11 +62,18 @@ choices = [
   "It's a bug in sort",
 ]
 correct = 1
+why = [
+  "If sort ordered by length, 1-digit 7 would come before 3-digit 100, not after.",
+  "",
+  "Plain sort still reorders lines of digits — it just doesn't parse them as numbers.",
+  "It's by design: sort defaults to text order, and -n switches to numeric order.",
+]
 explain = "Without `-n`, lines are strings. `1` < `7`, so `100` wins before the second character is even looked at."
 
 [[step]]
 kind = "do"
 prompt = "Print only the user column (the 2nd, comma-separated) of `data/visits.csv`."
+note = "`cut -d DELIM -f FIELDS FILE` extracts columns (`-d,` splits on commas; `-f2` picks column 2; `-f1,3` picks 1 and 3)."
 hint = "`cut` needs the separator (`-d`) and the field number (`-f`)."
 answer = "cut -d, -f2 data/visits.csv"
 explain = "`-f1,3` picks several fields; `-f2-` means field 2 to the end."
@@ -74,11 +82,12 @@ type = "output_regex"
 pattern = '(?m)^carol$'
 [[step.check]]
 type = "command_regex"
-pattern = '^cut '
+pattern = '(^|\|\s*)cut '
 
 [[step]]
 kind = "do"
 prompt = "List each user from `data/visits.csv` once, sorted. (The header word `user` may show up too.)"
+note = "Chain filters with `|`: `uniq` collapses adjacent duplicate lines, so pipe through `sort` first before calling `uniq`."
 hint = "Pipe the `cut` output into `sort`, then into `uniq`."
 answer = "cut -d, -f2 data/visits.csv | sort | uniq"
 explain = "`sort -u` does sort and uniq in one step."
@@ -96,11 +105,18 @@ choices = [
   "uniq only collapses duplicate lines that are next to each other",
 ]
 correct = 3
+why = [
+  "By default uniq compares the entire line, not just its first word.",
+  "uniq has no -a flag — check 'uniq --help'; there is no flag for unsorted input.",
+  "uniq has no 80-character limit — it compares full lines unless you pass -w N.",
+  "",
+]
 explain = "That's why you almost always see `sort | uniq`. Sorting puts identical lines next to each other."
 
 [[step]]
 kind = "do"
 prompt = "Count visits per user, most visits first, and skip the header line."
+note = "`tail -n +2` prints from line 2 onward (skipping a header), and `uniq -c` prefixes each unique line with its repeat count."
 hint = "`tail -n +2` starts from line 2. Then `sort | uniq -c`, then sort the counts numerically in reverse."
 answer = "cut -d, -f2 data/visits.csv | tail -n +2 | sort | uniq -c | sort -rn"
 explain = "This *count, then rank* pattern works for any log: top IPs, top error messages, most-used commands in your history."
@@ -111,6 +127,7 @@ pattern = '^\s*3 alice\n\s*2 bob\n\s*1 carol\n?$'
 [[step]]
 kind = "do"
 prompt = "Print `data/visits.csv` with every lowercase letter turned into uppercase."
+note = "`tr SET1 SET2` swaps characters (ranges like `a-z` work). It reads stdin only — feed a file with `< FILE` or a pipe."
 hint = "`tr a-z A-Z` translates, but reads only standard input: feed it the file with `<` or a pipe."
 answer = "tr a-z A-Z < data/visits.csv"
 explain = "`tr -d` deletes characters instead: `tr -d ,` removes every comma."

@@ -54,13 +54,19 @@ example = "curl -I https://archlinux.org"
 kind = "explore"
 prompt = "List your network interfaces and their addresses."
 command = "ip -br addr"
-explain = "`lo` is loopback (127.0.0.1), the machine talking to itself. The interface that is `UP` with an address like `192.168.1.23/24` is how you reach the network; `/24` is the prefix length, saying which addresses are on the same local network. VPNs and containers add more, such as `tailscale0` or `docker0`."
+explain = "`lo` (127.0.0.1) is loopback. Your `UP` interface's address (e.g. `192.168.1.23/24`) is your LAN IP; `/24` sets the subnet size. VPNs/containers add more (`tailscale0`, `docker0`)."
 
 [[step]]
 kind = "quiz"
 prompt = "Which of these interfaces is Wi-Fi?"
 choices = ["`lo`", "`enp3s0`", "`wlp0s20f3`", "`tun0`"]
 correct = 2
+why = [
+  "lo is the local loopback interface (127.0.0.1), not a hardware radio.",
+  "The en prefix stands for wired Ethernet under systemd's naming scheme.",
+  "",
+  "tun0 is a virtual tunnel interface (often used by VPNs), not Wi-Fi.",
+]
 explain = "Names follow systemd's naming scheme: `wl` = wireless LAN, `en` = Ethernet, followed by where the card sits (`p0s20f3` = PCI bus 0, slot 20, function 3). `tun0` is a VPN tunnel."
 
 [[step]]
@@ -73,7 +79,7 @@ explain = "`default via 192.168.1.1 dev wlp0s20f3` means *anything not local goe
 kind = "explore"
 prompt = "List every TCP and UDP port something on this machine is listening on."
 command = "ss -tulpn"
-explain = "Local Address:Port is where each socket listens. The Process column is filled only for your own programs; sockets owned by root or system users, such as `systemd-resolved` on port 53, show nothing. `sudo ss -tulpn` shows them all."
+explain = "Local Address:Port is where each socket listens. Without `sudo`, the Process column only shows your own programs — use `sudo ss -tulpn` to see root services too."
 
 [[step]]
 kind = "quiz"
@@ -81,10 +87,16 @@ prompt = "In `ss -tln`, one socket listens on `127.0.0.1:631` and another on `0.
 choices = [
   "Only 127.0.0.1:631",
   "Only 0.0.0.0:17500",
-  "Both",
-  "Neither: ss shows only local connections",
+  "Both 127.0.0.1:631 and 0.0.0.0:17500",
+  "Neither socket: ss shows only local connections",
 ]
 correct = 1
+why = [
+  "127.0.0.1 is loopback, so only programs on this machine can reach it.",
+  "",
+  "127.0.0.1:631 is bound to loopback only, so outside hosts cannot connect.",
+  "ss -l lists listening sockets on all addresses, including network-facing ones.",
+]
 explain = "`127.0.0.1` is loopback: only this machine. `0.0.0.0` (or `[::]` for IPv6) means every interface, so the port is reachable from outside unless a firewall blocks it. 631 is the printing service, CUPS."
 
 [[step]]
@@ -96,6 +108,7 @@ explain = "`/etc/resolv.conf` points programs at `127.0.0.53`, a local stub run 
 [[step]]
 kind = "type"
 prompt = "Check whether `archlinux.org` is reachable by sending exactly 4 pings."
+note = "`ping HOST` tests reachability with ICMP echoes — it runs forever unless you stop it with `-c COUNT`."
 hint = "Without a count, ping runs until Ctrl+C. The flag is `-c`."
 answer = "ping -c 4 archlinux.org"
 accept = ['^ping -c ?4 archlinux\.org$', '^ping archlinux\.org -c ?4$']
@@ -104,6 +117,7 @@ explain = "The summary line shows packet loss and round-trip times. If pinging a
 [[step]]
 kind = "type"
 prompt = "Challenge: check that `https://archlinux.org` answers, by fetching only its response headers."
+note = "`curl URL` fetches web pages; `-I` (`--head`) requests only the HTTP response headers (status, redirects, server)."
 hint = "curl has an option that asks only for the *head*ers, named after the HTTP HEAD request."
 answer = "curl -I https://archlinux.org"
 accept = ['^curl( -[sL]+)? (-I|--head)( -[sL]+)? https?://archlinux\.org/?$', '^curl -[sL]*I[sL]* https?://archlinux\.org/?$', '^curl https?://archlinux\.org/? (-I|--head)$']

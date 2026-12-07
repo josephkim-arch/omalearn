@@ -39,6 +39,7 @@ example = "gzip big.log"
 [[step]]
 kind = "do"
 prompt = "List only the `.txt` files in your home."
+note = "The shell expands filename globs before running a command: `*` matches any run of characters (including none)."
 hint = "`*` matches any run of characters."
 answer = "ls *.txt"
 setup = ["touch ~/notes.txt ~/todo.txt ~/readme.md ~/photo1.jpg ~/photo2.jpg ~/photo10.jpg"]
@@ -56,6 +57,7 @@ text = "todo.txt"
 [[step]]
 kind = "do"
 prompt = "List `photo1.jpg` and `photo2.jpg` but not `photo10.jpg`, using a single-character wildcard."
+note = "`?` matches exactly one character, and `[abc]` / `[0-9]` match one character from a set or range."
 hint = "`?` matches exactly one character."
 answer = "ls photo?.jpg"
 explain = "`photo?.jpg` needs exactly one character after `photo`, so `photo10.jpg` (two characters) is left out. `photo[12].jpg` would also work."
@@ -71,11 +73,18 @@ kind = "quiz"
 prompt = "No file ends in `.png`. What does `echo *.png` print?"
 choices = ["Nothing", "`*.png`", "An error: no match", "Every file in the directory"]
 correct = 1
+why = [
+  "Unmatched globs only vanish if shopt -s nullglob is set (off by default).",
+  "",
+  "Bash only errors on no match with shopt -s failglob (zsh does by default).",
+  "The .png suffix restricts the pattern; it won't fall back to all files.",
+]
 explain = "When a glob matches nothing, bash leaves it as typed. That is why `rm *.png` then complains it can't find a file literally named `*.png`."
 
 [[step]]
 kind = "do"
 prompt = "Create `project/src`, `project/docs` and `project/tests` with a single short `mkdir` command."
+note = "Brace expansion (`prefix/{a,b,c}`) generates one argument per item before the command runs — whether those paths exist or not."
 hint = "Brace expansion: `project/{a,b,c}`, and `-p` to create the parent too."
 answer = "mkdir -p project/{src,docs,tests}"
 explain = "Braces expand to `project/src project/docs project/tests` before `mkdir` runs. Unlike globs, they don't care whether the files exist."
@@ -98,6 +107,7 @@ dir = true
 [[step]]
 kind = "do"
 prompt = "Pack all `.txt` files into a gzip-compressed archive called `notes.tar.gz`."
+note = "`tar` flags: `c` create, `t` list, `x` extract, `z` gzip, `f FILE` archive name (`-C DIR` sets target dir)."
 hint = "`tar` with *create*, *gzip* and *file*: `czf`, then the archive name, then the files."
 answer = "tar czf notes.tar.gz *.txt"
 explain = "Order matters: the name right after `f` is the archive. `tar czf *.txt notes.tar.gz` would try to write the archive into `notes.txt`."

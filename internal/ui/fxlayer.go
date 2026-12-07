@@ -3,8 +3,7 @@ package ui
 // The App-level animation layer: one ~30 fps ticker that runs only while
 // something on screen animates (celebrations, toasts, the home logo shimmer,
 // mascot reactions, the combo flame), composited over the rendered screen.
-// With Settings.Effects off nothing here animates: celebrations are skipped
-// and achievements show as a footer note.
+// With Settings.Effects off nothing here animates: celebrations are skipped.
 
 import (
 	"fmt"
@@ -17,14 +16,13 @@ import (
 	xansi "github.com/charmbracelet/x/ansi"
 
 	"omalearn/internal/fx"
-	"omalearn/internal/progress"
 )
 
 const (
 	frameDur   = 33 * time.Millisecond
 	maxFrameDT = 100 * time.Millisecond
 
-	toastDur   = 3.0  // seconds each achievement toast stays
+	toastDur   = 3.0  // seconds each toast stays
 	toastSlide = 0.25 // slide in/out
 	bannerDur  = 2.4  // big celebration banner
 	bannerIn   = 0.3
@@ -43,6 +41,7 @@ type fxItem struct {
 	e          fx.Effect
 	x, y, w, h int  // region on screen
 	full       bool // follows the screen size
+	sweep      bool // draws onto base frame's "─" cells only (after panel masking)
 	cv         *fx.Canvas
 }
 
@@ -70,6 +69,9 @@ type fxLayer struct {
 	items   []*fxItem
 	banners []*banner
 	toasts  []*toastCard
+	keep    [][4]int // screen rectangles celebrations never draw inside
+	head    [4]int   // and the docked header and footer (dock.go)
+	foot    [4]int
 	cv      *fx.Canvas
 
 	shimmerAt  float64 // clock when the home shimmer started; <0 = settled
@@ -82,6 +84,15 @@ func newFxLayer() fxLayer {
 }
 
 func (f *fxLayer) nextSeed() int64 { f.seed++; return f.seed }
+
+func (f *fxLayer) setKeep(rects ...[4]int) {
+	f.keep = f.keep[:0]
+	for _, r := range rects {
+		if r[2] > 0 && r[3] > 0 {
+			f.keep = append(f.keep, r)
+		}
+	}
+}
 
 func (a *App) effectsOn() bool { return a.st.Settings.Effects }
 
@@ -166,20 +177,71 @@ func (a *App) skipBanner() bool {
 	return true
 }
 
+// dropSweeps removes any active bottom-border sweep overlays (e.g., on step or
+// review-card transitions so a finished card's sweep never paints the next card).
+func (f *fxLayer) dropSweeps() {
+	k := 0
+	for _, it := range f.items {
+		if !it.sweep {
+			f.items[k] = it
+			k++
+		}
+	}
+	clear(f.items[k:])
+	f.items = f.items[:k]
+}
+
 // clearFx drops every overlay (Effects switched off, screen change to a game).
 func (a *App) clearFx() {
 	a.fx.items, a.fx.banners = nil, nil
+	a.fx.keep = a.fx.keep[:0]
 	if !a.effectsOn() {
 		a.fx.toasts = nil
 	}
 }
 
+// hasFreeZone reports whether any free margin around rect r inside the playable
+// screen area [0, w) × [1, h-1) is at least 4 columns wide and 3 rows tall.
+func hasFreeZone(w, h int, r [4]int) bool {
+	bodyH := h - 2
+	if bodyH < 3 || w < 4 {
+		return false
+	}
+	if r[0] >= 4 {
+		return true
+	}
+	if w-(r[0]+r[2]) >= 4 {
+		return true
+	}
+	if r[1]-1 >= 3 {
+		return true
+	}
+	if (h-1)-(r[1]+r[3]) >= 3 {
+		return true
+	}
+	return false
+}
+
+// canvasRowEmpty reports whether row y of c has no non-empty cells.
+func canvasRowEmpty(c *fx.Canvas, y int) bool {
+	if y < 0 || y >= c.H {
+		return true
+	}
+	row := c.Cells[y*c.W : (y+1)*c.W]
+	for _, cl := range row {
+		if cl.R != 0 || cl.Bg != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // ── celebrations ────────────────────────────────────────────────
 
-// celebrate plays a celebration: "step"/"review" (a small sparkle over the
-// region r = x, y, w, h), or a full-screen one with a banner: "lesson",
-// "levelup", "track", "newbest", "daily". text is the big banner text, sub
-// the line under it. No-op with effects off.
+// celebrate plays a celebration: "step"/"review" (bottom-border edge sweep and
+// outer confetti outside the region r = x, y, w, h), or a full-screen one with
+// a banner: "lesson", "track", "newbest", "daily". text is the big banner text,
+// sub the line under it. No-op with effects off.
 func (a *App) celebrate(kind, text, sub string, r ...int) {
 	if !a.effectsOn() || a.w < minW || a.h < minH {
 		return
@@ -190,31 +252,77 @@ func (a *App) celebrate(kind, text, sub string, r ...int) {
 	full := func(e fx.Effect) { f.items = append(f.items, &fxItem{e: e, w: w, h: h, full: true}) }
 	switch kind {
 	case "step", "review":
-		x, y, rw, rh := w/2, 0, w/2, h
+		// Bottom-border comet sweep across the card's bottom edge, plus
+		// confetti bursts strictly in free screen space outside the card.
+		cx, cy, cw, ch := 0, 2, w, h-3
 		if len(r) == 4 {
-			x, y, rw, rh = r[0], r[1], r[2], r[3]
+			cx, cy, cw, ch = r[0], r[1], r[2], r[3]
 		}
-		rw, rh = max(rw, 8), max(rh, 4)
-		cf := fx.NewConfettiBurst(rw, rh, p, f.nextSeed(), rw/2, rh/3)
-		cf.Total = 1.4
-		f.items = append(f.items, &fxItem{e: cf, x: x, y: y, w: rw, h: rh})
+		if cw > 2 && cy+ch-1 >= 1 && cy+ch-1 < h-1 {
+			es := fx.NewEdgeSweep(cw, a.sty.accent, a.sty.green).WithRail(a.sty.green)
+			f.items = append(f.items, &fxItem{e: es, x: cx, y: cy + ch - 1, w: cw, h: 1, sweep: true})
+		}
+		bodyH := h - 2
+		oy := min(max(0, cy+ch/2-1), max(0, bodyH-1))
+		if leftW := cx; leftW >= 4 && bodyH >= 3 {
+			cf := fx.NewConfettiBurst(leftW, bodyH, p, f.nextSeed(), leftW-1, oy)
+			cf.Total = 1.0
+			f.items = append(f.items, &fxItem{e: cf, x: 0, y: 1, w: leftW, h: bodyH})
+		}
+		if rightX := cx + cw; w-rightX >= 4 && bodyH >= 3 {
+			rightW := w - rightX
+			cf := fx.NewConfettiBurst(rightW, bodyH, p, f.nextSeed(), 0, oy)
+			cf.Total = 1.0
+			f.items = append(f.items, &fxItem{e: cf, x: rightX, y: 1, w: rightW, h: bodyH})
+		}
+		if botY := cy + ch + 1; botY >= 1 && (h-1)-botY >= 3 {
+			bx := max(0, cx)
+			bw := min(w, cx+cw) - bx
+			bh := (h - 1) - botY
+			if bw >= 4 {
+				cf := fx.NewConfettiBurst(bw, bh, p, f.nextSeed(), bw/2, 0)
+				cf.Total = 1.0
+				f.items = append(f.items, &fxItem{e: cf, x: bx, y: botY, w: bw, h: bh})
+			}
+		}
 		return
 	case "lesson":
-		full(fx.NewFireworkShow(w, h, p, f.nextSeed()))
+		spawnFW := true
+		if a.scr == scrDone && a.ls != nil {
+			if a.ls.doneRect[2] == 0 {
+				a.ls.doneView(a)
+			}
+			if a.ls.doneRect[2] > 0 && !hasFreeZone(w, h, a.ls.doneRect) {
+				spawnFW = false
+			}
+		}
+		if spawnFW {
+			full(fx.NewFireworkShow(w, h, p, f.nextSeed()))
+		}
 	case "track":
-		fw := fx.NewFireworkShow(w, h, p, f.nextSeed())
-		fw.Total = 6
-		full(fw)
-		fw2 := fx.NewFireworkShow(w, h, p, f.nextSeed())
-		fw2.Total = 5
-		full(fw2)
+		spawnFW := true
+		if a.scr == scrDone && a.ls != nil {
+			if a.ls.doneRect[2] == 0 {
+				a.ls.doneView(a)
+			}
+			if a.ls.doneRect[2] > 0 && !hasFreeZone(w, h, a.ls.doneRect) {
+				spawnFW = false
+			}
+		}
+		if spawnFW {
+			fw := fx.NewFireworkShow(w, h, p, f.nextSeed())
+			fw.Total = 6
+			full(fw)
+			fw2 := fx.NewFireworkShow(w, h, p, f.nextSeed())
+			fw2.Total = 5
+			full(fw2)
+		}
 	case "newbest":
 		full(fx.NewConfettiBurst(w, h, p, f.nextSeed(), w/2, h-2))
-	default: // levelup, daily
+	default: // daily
 		full(fx.NewConfettiBurst(w, h, p, f.nextSeed(), w/2, h/3))
 	}
-	// One banner at a time; a second one (a level-up right after a new best
-	// or the daily challenge) waits its turn, replacing any already waiting.
+	// One banner at a time; a second one waits its turn, replacing any already waiting.
 	b := &banner{kind: kind, text: text, sub: sub, dur: bannerDur, block: true}
 	if len(f.banners) == 0 {
 		f.banners = []*banner{b}
@@ -224,18 +332,6 @@ func (a *App) celebrate(kind, text, sub string, r ...int) {
 }
 
 // ── toasts ──────────────────────────────────────────────────────
-
-// achieve shows newly unlocked achievements (toasts, or a footer note with
-// effects off).
-func (a *App) achieve(list []progress.Achievement) {
-	for _, ach := range list {
-		if !a.effectsOn() {
-			a.addNote(footNote{text: "achievement: " + ach.Title, ach: true})
-			continue
-		}
-		a.toast("ACHIEVEMENT", ach.Icon, ach.Title, ach.Desc, a.sty.yellow)
-	}
-}
 
 func (a *App) toast(head, icon, title, desc string, col color.Color) {
 	if !a.effectsOn() {
@@ -250,7 +346,6 @@ func (a *App) toast(head, icon, title, desc string, col color.Color) {
 // footNote is one short message for the right of the footer.
 type footNote struct {
 	text string
-	ach  bool // an achievement (effects off): never dropped unseen
 }
 
 const (
@@ -262,28 +357,13 @@ const (
 // clear it; no ticker).
 func (a *App) flash(s string) { a.addNote(footNote{text: s}) }
 
-// addNote queues a footer note. Notes posted during one Update show
-// together ("+10 xp · achievement: Hello, World"), achievements last. A
-// note from a later Update replaces the plain notes still queued or on
-// screen, but achievements stay queued until they have been on screen for
-// a second.
+// addNote queues a footer note. Notes posted during one Update show together;
+// a note from a later Update replaces earlier ones.
 func (a *App) addNote(n footNote) {
 	if len(a.notes) == 0 || a.noteSeq != a.seq {
-		var keep []footNote
-		for i, q := range a.notes {
-			if q.ach && (i >= a.noteShown || time.Since(a.noteAt) < time.Second) {
-				keep = append(keep, q)
-			}
-		}
-		a.notes, a.noteSeq = append([]footNote{n}, keep...), a.seq
-	} else if n.ach {
-		a.notes = append(a.notes, n)
+		a.notes, a.noteSeq = []footNote{n}, a.seq
 	} else {
-		i := 0
-		for i < len(a.notes) && !a.notes[i].ach {
-			i++
-		}
-		a.notes = append(a.notes[:i], append([]footNote{n}, a.notes[i:]...)...)
+		a.notes = append(a.notes, n)
 	}
 	a.showNote()
 }
@@ -296,6 +376,9 @@ func (a *App) showNote() {
 		return
 	}
 	room := a.w - 4
+	if w := a.fx.foot[2]; w > 0 {
+		room = min(room, w-2)
+	}
 	text, k := a.notes[0].text, 1
 	for ; k < len(a.notes); k++ {
 		t := text + " · " + a.notes[k].text
@@ -305,7 +388,7 @@ func (a *App) showNote() {
 		text = t
 	}
 	d := noteDur + time.Duration(k-1)*noteExtra
-	a.note, a.noteShown, a.noteAt, a.noteUntil = text, k, time.Now(), time.Now().Add(d)
+	a.note, a.noteShown, a.noteUntil = text, k, time.Now().Add(d)
 	a.noteGen++
 	g := a.noteGen
 	a.pending = append(a.pending, tea.Tick(d+100*time.Millisecond, func(time.Time) tea.Msg { return noteExpire{g} }))
@@ -323,13 +406,20 @@ func (a *App) noteDone() {
 // a.w cells) and returns a frame of the same size.
 func (a *App) compose(frame string) string {
 	f := &a.fx
+	defer func() { f.keep = f.keep[:0] }()
 	w, h := a.w, a.h
 	if w < minW || h < minH || a.scr == scrIntro || a.scr == scrGame {
 		return frame
 	}
 	if len(f.items) > 0 || len(f.banners) > 0 {
 		f.cv.Resize(w, h)
+		hasSweep := false
+		// 1. Draw all non-sweep items.
 		for _, it := range f.items {
+			if it.sweep {
+				hasSweep = true
+				continue
+			}
 			if it.full && (it.w != w || it.h != h) {
 				it.w, it.h = w, h
 				it.e.Resize(w, h)
@@ -345,10 +435,72 @@ func (a *App) compose(frame string) string {
 			it.e.Draw(it.cv)
 			f.cv.Draw(it.cv, it.x, it.y)
 		}
+		// 2. Mask content panels (on card screens) with a 1-cell side+bottom halo
+		// (not above r[1] so the progress rail stays clean), and on every screen
+		// the docked header and footer.
+		if a.scr == scrLesson || a.scr == scrDone || a.scr == scrReview {
+			for _, r := range f.keep {
+				f.cv.ClearRect(r[0]-1, r[1], r[2]+2, r[3]+1)
+			}
+		}
+		for _, r := range [][4]int{f.head, f.foot} {
+			f.cv.ClearRect(r[0]-2, r[1], r[2]+4, r[3])
+		}
+		// 3. Draw sweep items onto f.cv ONLY where the base frame's plain glyph is "─".
+		origLines := strings.Split(frame, "\n")
+		if hasSweep {
+			for _, it := range f.items {
+				if !it.sweep {
+					continue
+				}
+				matched := false
+				for _, r := range f.keep {
+					if r[0] == it.x && r[2] == it.w && r[1]+r[3]-1 == it.y {
+						matched = true
+						break
+					}
+				}
+				if !matched {
+					continue
+				}
+				if it.cv == nil {
+					it.cv = fx.NewCanvas(it.w, it.h)
+				}
+				it.cv.Resize(it.w, it.h)
+				it.e.Draw(it.cv)
+				for sy := 0; sy < it.cv.H; sy++ {
+					dy := it.y + sy
+					if dy <= 0 || dy >= h-1 || dy >= len(origLines) {
+						continue
+					}
+					baseRow := origLines[dy]
+					for sx := 0; sx < it.cv.W; sx++ {
+						cl := it.cv.At(sx, sy)
+						if cl.R == 0 && cl.Bg == nil {
+							continue
+						}
+						dx := it.x + sx
+						if dx < 0 || dx >= w {
+							continue
+						}
+						if xansi.Strip(xansi.Cut(baseRow, dx, dx+1)) == "─" {
+							f.cv.SetCell(dx, dy, cl)
+						}
+					}
+				}
+			}
+		}
+		// 4. Draw banner and composite over frame, keeping untouched rows byte-identical.
 		if len(f.banners) > 0 {
 			a.drawBanner(f.cv, f.banners[0])
 		}
-		frame = fx.Overlay(frame, f.cv)
+		over := strings.Split(fx.Overlay(frame, f.cv), "\n")
+		for y := 0; y < h && y < len(origLines) && y < len(over); y++ {
+			if canvasRowEmpty(f.cv, y) {
+				over[y] = origLines[y]
+			}
+		}
+		frame = strings.Join(over, "\n")
 	}
 	if len(f.toasts) > 0 {
 		frame = a.drawToast(frame, f.toasts[0])
@@ -388,7 +540,12 @@ func bannerRows(text string, w, h int) []string {
 
 func (a *App) drawBanner(c *fx.Canvas, b *banner) {
 	pc := fx.PaletteColors(a.sty.rpal)
-	rows := bannerRows(b.text, c.W, c.H-4)
+	onDone := a.scr == scrDone && a.ls != nil && a.ls.doneRect[2] > 0
+	maxW, maxH := c.W, c.H-4
+	if onDone { // no taller than the box: the header and footer are right there
+		maxW, maxH = a.ls.doneRect[2], min(maxH, a.ls.doneRect[3]+2)
+	}
+	rows := bannerRows(b.text, maxW, maxH)
 	if rows == nil {
 		rows = []string{spaced(b.text)}
 	}
@@ -399,24 +556,41 @@ func (a *App) drawBanner(c *fx.Canvas, b *banner) {
 	if b.sub != "" {
 		bw = max(bw, xansi.StringWidth(b.sub))
 	}
-	bw = min(bw, c.W-6)
-	if a.scr == scrDone {
-		// as wide as the done box under it, so their borders coincide
-		bw = max(bw, doneBoxW(c.W)-6)
-	}
+	bw = min(bw, maxW-6)
 	ih := len(rows)
 	if b.sub != "" {
 		ih += 2
 	}
 	pw, ph := bw+6, ih+2
 	px, py := (c.W-pw)/2, (c.H-ph)/2
+	if onDone {
+		// Align horizontally to the Done box and center vertically on it
+		// (without clipping banner rows to doneRect when the banner overhangs).
+		dr := a.ls.doneRect
+		px, pw = dr[0], dr[2]
+		bw = max(0, pw-6)
+		py = dr[1] + (dr[3]-ph)/2
+		py = max(1, min(py, max(1, c.H-1-ph)))
+	} else if a.scr == scrDone {
+		bw = max(bw, cardW(c.W)-6)
+		pw = bw + 6
+		px = (c.W - pw) / 2
+	}
 	// vertical wipe-in
 	in := min(1, b.t/bannerIn)
 	show := int(float64(ph)*in + 0.999)
 	top := py + (ph-show)/2
-	// a blank margin keeps the screen's text from touching the border
-	c.Fill(px-1, top-1, pw+2, show+2, pc.Bg)
-	c.Fill(px, top, pw, show, pc.Bg)
+	if onDone || a.scr == scrDone {
+		// Skip the blank margin on Done so the Done box border above and below
+		// the banner never vanishes.
+		c.ClearRect(px, top, pw, show)
+		c.Fill(px, top, pw, show, pc.Bg)
+	} else {
+		// a blank margin keeps the screen's text from touching the border
+		c.ClearRect(px-1, top-1, pw+2, show+2)
+		c.Fill(px-1, top-1, pw+2, show+2, pc.Bg)
+		c.Fill(px, top, pw, show, pc.Bg)
+	}
 	if show < ph {
 		return
 	}
@@ -429,10 +603,22 @@ func (a *App) drawBanner(c *fx.Canvas, b *banner) {
 		c.Set(px, y, '│', edge)
 		c.Set(px+pw-1, y, '│', edge)
 	}
-	c.Set(px, py, '╭', edge)
-	c.Set(px+pw-1, py, '╮', edge)
-	c.Set(px, py+ph-1, '╰', edge)
-	c.Set(px+pw-1, py+ph-1, '╯', edge)
+	tl, tr, bl, br := '╭', '╮', '╰', '╯'
+	if onDone {
+		dr := a.ls.doneRect
+		if pw == dr[2] && px == dr[0] {
+			if py > dr[1] && py < dr[1]+dr[3]-1 {
+				tl, tr = '├', '┤'
+			}
+			if py+ph-1 > dr[1] && py+ph-1 < dr[1]+dr[3]-1 {
+				bl, br = '├', '┤'
+			}
+		}
+	}
+	c.Set(px, py, tl, edge)
+	c.Set(px+pw-1, py, tr, edge)
+	c.Set(px, py+ph-1, bl, edge)
+	c.Set(px+pw-1, py+ph-1, br, edge)
 
 	u := min(1, (b.t-bannerIn)/1.0)
 	var base fx.ColorFunc
@@ -457,12 +643,12 @@ func (a *App) drawBanner(c *fx.Canvas, b *banner) {
 		}
 	}
 	if b.sub != "" {
-		s := xansi.Truncate(b.sub, bw, "…")
+		s := fitText(b.sub, bw)
 		c.TextBold(tx+(bw-xansi.StringWidth(s))/2, py+1+len(rows)+1, s, pc.Fg)
 	}
 }
 
-// spaced letter-spaces a short plain banner: "LEVEL 5" -> "L E V E L   5".
+// spaced letter-spaces a short plain banner: "DAILY DONE" -> "D A I L Y   D O N E".
 func spaced(s string) string {
 	var b strings.Builder
 	for i, r := range s {
@@ -476,7 +662,7 @@ func spaced(s string) string {
 
 func toastWidth(w int) int { return min(46, max(30, w*2/5)) }
 
-// toastBlock renders an achievement card.
+// toastBlock renders a toast card.
 func (a *App) toastBlock(t *toastCard, tw int) []string {
 	s := a.sty
 	iw := tw - 4
@@ -485,7 +671,7 @@ func (a *App) toastBlock(t *toastCard, tw int) []string {
 	top := b.Render("╭─") + lipgloss.NewStyle().Foreground(t.col).Bold(true).Render(head) +
 		b.Render(strings.Repeat("─", max(0, tw-3-xansi.StringWidth(head)))+"╮")
 	body := []string{
-		lipgloss.NewStyle().Foreground(t.col).Render(t.icon) + " " + s.bold.Render(xansi.Truncate(t.title, iw-2, "…")),
+		lipgloss.NewStyle().Foreground(t.col).Render(t.icon) + " " + s.bold.Render(fitText(t.title, iw-2)),
 	}
 	if t.desc != "" {
 		for i, l := range strings.Split(wrap(t.desc, iw), "\n") {
@@ -505,17 +691,25 @@ func (a *App) toastBlock(t *toastCard, tw int) []string {
 
 func (a *App) drawToast(frame string, t *toastCard) string {
 	w := a.w
-	// The toast's right edge: the screen's, or in a wide lesson the lesson
-	// panel's, so it never hides the command just run and its output.
+	lesson := a.scr == scrLesson && a.ls != nil
 	right := w
-	if a.scr == scrLesson && a.ls != nil && a.ls.wide {
-		right = a.ls.lw
-	}
 	tw := min(toastWidth(w), right-2)
 	if tw < 20 {
 		return frame
 	}
 	block := a.toastBlock(t, tw)
+	// at the right of the header, above it where there is room, else under it;
+	// on a lesson where it hides nothing that matters
+	x, y, clip := right-tw-1, 1, right
+	if h := a.fx.head; h[2] > 0 {
+		x, y = min(x, h[0]+h[2]-tw), h[1]+1
+		if h[1] >= len(block) {
+			y = h[1] - len(block)
+		}
+	}
+	if lesson {
+		x, y, clip = a.ls.toastPos(a, tw, len(block))
+	}
 	off := 0.0 // 0 = in place, 1 = fully off-screen right
 	switch {
 	case t.t < toastSlide:
@@ -525,9 +719,9 @@ func (a *App) drawToast(frame string, t *toastCard) string {
 		u := (t.t - (toastDur - toastSlide)) / toastSlide
 		off = u * u
 	}
-	x := right - tw - 1 + int(off*float64(tw+1)+0.5)
+	x += int(off*float64(clip-x) + 0.5)
 	lines := strings.Split(frame, "\n")
-	splice(lines, block, x, 1, w, right)
+	splice(lines, block, x, y, w, clip)
 	return strings.Join(lines, "\n")
 }
 
@@ -581,7 +775,6 @@ func (a *App) shimmerT() float64 {
 func (a *App) startShimmer() {
 	if a.effectsOn() {
 		a.fx.shimmerAt = a.fx.clock
-		a.react()
 	}
 }
 

@@ -4,10 +4,11 @@
 // every message to Update (each game ignores messages that are not its own,
 // including other instances' ticks), runs the returned command, and renders
 // View(w, h) until Done. Games need no WindowSizeMsg: the size is whatever
-// View gets. Each game opens on a rules screen (enter starts a 3-2-1
-// countdown, esc leaves) and ends on a results screen (enter continues);
-// esc quits at any point with Result.Quit set and the score earned so far.
-// A game ticks only during the countdown, play and the results count-up.
+// View gets. Each game opens on a rules screen (Start begins a 3-2-1 countdown,
+// Back or esc leaves), supports a pause overlay during play (esc pauses with
+// Resume, Restart and Quit), and ends on a results screen (Play again or Back
+// to arcade). Quitting mid-round sets Result.Quit with the score earned so far.
+// A game ticks only during the countdown, unpaused play and the results count-up.
 package arcade
 
 import (
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"omalearn/internal/lesson"
 	"omalearn/internal/theme"
@@ -72,14 +74,15 @@ func New(id string, p theme.Palette, cmds []*lesson.Cmd, best int, seed int64) G
 	c := newCore(info, p, best, seed)
 	switch id {
 	case "sprint":
-		c.g = newSprint(c, cmds)
+		c.makeGame = func(c *core) hooks { return newSprint(c, cmds) }
 	case "blitz":
-		c.g = newBlitz(c, cmds)
+		c.makeGame = func(c *core) hooks { return newBlitz(c, cmds) }
 	case "pipeline":
-		c.g = newPipeline(c)
+		c.makeGame = func(c *core) hooks { return newPipeline(c) }
 	case "rogue":
-		c.g = newRogue(c)
+		c.makeGame = func(c *core) hooks { return newRogue(c) }
 	}
+	c.g = c.makeGame(c)
 	return c
 }
 
@@ -124,19 +127,24 @@ const (
 var tokSeq atomic.Uint64
 
 type core struct {
-	info Info
-	pal  theme.Palette
-	s    sty
-	best int
-	rng  *rand.Rand
-	g    hooks
+	info     Info
+	s        sty
+	best     int
+	rng      *rand.Rand
+	makeGame func(*core) hooks
+	g        hooks
 
 	tok     uint64
 	ph      phase
+	paused  bool
 	clock   time.Duration // game time, advanced only by this game's ticks
 	phaseAt time.Duration
 	last    time.Time
 	ticking bool
+
+	readySel   int
+	pauseSel   int
+	resultsSel int
 
 	res     Result
 	newBest bool
@@ -145,11 +153,40 @@ type core struct {
 	banner      string
 	bannerCol   color.Color
 	bannerUntil time.Duration
+
+	onSound   func(string)
+	onFinish  func(Result)
+	lastCount int
+}
+
+// SetSound attaches an optional audio cue callback to a running Game.
+// Cues: "count", "start", "hit", "miss", "over", "complete", "newbest",
+// "hint", "toggle", "tick", "back".
+func SetSound(g Game, fn func(string)) {
+	if c, ok := g.(*core); ok {
+		c.onSound = fn
+	}
+}
+
+// SetOnFinish attaches an optional callback invoked with the completed round's
+// Result when the player chooses "Play again" on the results screen (before
+// the game resets in place without setting Done). Leaving to the arcade menu
+// still finishes via Done() and Result().
+func SetOnFinish(g Game, fn func(Result)) {
+	if c, ok := g.(*core); ok {
+		c.onFinish = fn
+	}
+}
+
+func (c *core) play(cue string) {
+	if c.onSound != nil {
+		c.onSound(cue)
+	}
 }
 
 func newCore(info Info, p theme.Palette, best int, seed int64) *core {
 	return &core{
-		info: info, pal: p, s: newSty(p), best: best,
+		info: info, s: newSty(p), best: best,
 		rng: rand.New(rand.NewPCG(uint64(seed), uint64(seed)^0x9e3779b97f4a7c15)),
 		tok: tokSeq.Add(1),
 	}
@@ -159,7 +196,7 @@ func (c *core) Init() tea.Cmd { return nil }
 
 func (c *core) Done() bool { return c.ph == phDone }
 
-func (c *core) SetPalette(p theme.Palette) { c.pal, c.s = p, newSty(p) }
+func (c *core) SetPalette(p theme.Palette) { c.s = newSty(p) }
 
 func (c *core) Result() Result {
 	if c.ph < phResults {
@@ -177,6 +214,12 @@ func (c *core) setPhase(p phase) { c.ph, c.phaseAt = p, c.clock }
 // flash shows a transient one-line message.
 func (c *core) flash(text string, col color.Color, d time.Duration) {
 	c.banner, c.bannerCol, c.bannerUntil = text, col, c.clock+d
+	switch col {
+	case c.s.red, c.s.orange:
+		c.play("miss")
+	case c.s.green, c.s.accent, c.s.cyan:
+		c.play("hit")
+	}
 }
 
 func (c *core) bannerOn() bool { return c.banner != "" && c.clock < c.bannerUntil }
@@ -186,13 +229,25 @@ func (c *core) end() {
 	if c.ph >= phResults {
 		return
 	}
+	c.paused = false
+	c.resultsSel = 0
 	c.res = c.g.finish()
 	c.res.Game = c.info.ID
 	c.newBest = c.res.Score > c.best && c.res.Score > 0
 	c.setPhase(phResults)
+	_, bad := c.g.verdict()
+	switch {
+	case c.newBest:
+		c.play("newbest")
+	case bad:
+		c.play("over")
+	default:
+		c.play("complete")
+	}
 }
 
 func (c *core) quit() {
+	c.paused = false
 	if c.ph < phResults {
 		c.res = c.g.finish()
 		c.res.Game = c.info.ID
@@ -201,11 +256,36 @@ func (c *core) quit() {
 	c.ph = phDone
 }
 
+// restart resets the session for a fresh round, entering the 3-2-1 countdown.
+func (c *core) restart() {
+	c.tok = tokSeq.Add(1)
+	c.ticking = false
+	c.paused = false
+	c.readySel = 0
+	c.pauseSel = 0
+	c.resultsSel = 0
+	c.clock = 0
+	c.phaseAt = 0
+	c.last = time.Time{}
+	c.res = Result{}
+	c.newBest = false
+	c.shown = 0
+	c.banner = ""
+	c.bannerUntil = 0
+	c.g = c.makeGame(c)
+	c.setPhase(phCount)
+	c.lastCount = 1
+	c.play("count")
+}
+
 // idler is implemented by games whose play can pause the tick entirely
 // while nothing moves on screen (no clock shown, no animation).
 type idler interface{ idle() bool }
 
 func (c *core) wantTick() bool {
+	if c.paused {
+		return false
+	}
 	switch c.ph {
 	case phCount:
 		return true
@@ -243,6 +323,9 @@ func (c *core) Update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		c.ticking = false
+		if c.paused || c.ph == phDone {
+			return nil
+		}
 		var dt time.Duration
 		if !c.last.IsZero() {
 			dt = min(max(t.Sub(c.last), 0), maxDT)
@@ -251,6 +334,15 @@ func (c *core) Update(msg tea.Msg) tea.Cmd {
 		c.clock += dt
 		switch c.ph {
 		case phCount:
+			step := int(c.since()/countStep) + 1
+			if step > c.lastCount {
+				c.lastCount = step
+				if step <= 3 {
+					c.play("count")
+				} else {
+					c.play("start")
+				}
+			}
 			if c.since() >= countDur {
 				c.setPhase(phPlay)
 				c.g.start()
@@ -271,26 +363,110 @@ func (c *core) Update(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	key := k.String()
-	if key == "esc" {
-		c.quit()
-		return nil
-	}
 	switch c.ph {
 	case phReady:
-		if key == "enter" || key == "space" {
+		switch key {
+		case "esc":
+			c.play("back")
+			c.quit()
+			return nil
+		case "left", "up", "shift+tab", "h", "k", "right", "down", "tab", "l", "j":
+			c.readySel = (c.readySel + 1) % 2
+			c.play("tick")
+		case "enter", "space":
+			if c.readySel == 1 {
+				c.play("back")
+				c.quit()
+				return nil
+			}
 			c.last = time.Time{}
 			c.setPhase(phCount)
+			c.lastCount = 1
+			c.play("count")
 		}
 	case phCount:
-		if key == "enter" && c.since() < 3*countStep {
-			c.phaseAt = c.clock - 3*countStep // skip to GO
+		switch key {
+		case "esc":
+			c.play("back")
+			c.quit()
+			return nil
+		case "enter":
+			if c.since() < 3*countStep {
+				c.phaseAt = c.clock - 3*countStep // skip to GO
+				c.lastCount = 4
+				c.play("start")
+			}
 		}
 	case phPlay:
-		c.g.key(k)
-	case phResults:
-		if (key == "enter" && c.since() >= enterLock) || key == "q" {
-			c.ph = phDone
+		if c.paused {
+			switch key {
+			case "esc":
+				c.paused = false
+				c.last = time.Time{}
+				c.play("toggle")
+			case "left", "up", "shift+tab", "h", "k":
+				c.pauseSel = (c.pauseSel + 2) % 3
+				c.play("tick")
+				return nil
+			case "right", "down", "tab", "l", "j":
+				c.pauseSel = (c.pauseSel + 1) % 3
+				c.play("tick")
+				return nil
+			case "enter", "space":
+				switch c.pauseSel {
+				case 0:
+					c.paused = false
+					c.last = time.Time{}
+					c.play("toggle")
+				case 1:
+					c.restart()
+				case 2:
+					c.play("back")
+					c.quit()
+					return nil
+				}
+			default:
+				return nil
+			}
+		} else {
+			if key == "esc" {
+				c.paused = true
+				c.pauseSel = 0
+				c.play("toggle")
+				return nil
+			}
+			c.g.key(k)
 		}
+	case phResults:
+		if c.since() < enterLock {
+			break
+		}
+		switch key {
+		case "esc":
+			c.play("back")
+			c.ph = phDone
+			return nil
+		case "left", "up", "shift+tab", "right", "down", "tab":
+			c.resultsSel = (c.resultsSel + 1) % 2
+			c.play("tick")
+		case "enter", "space":
+			if c.resultsSel == 0 {
+				res := c.res
+				if !res.Quit && res.Score > c.best {
+					c.best = res.Score
+				}
+				if c.onFinish != nil {
+					c.onFinish(res)
+				}
+				c.restart()
+			} else {
+				c.play("back")
+				c.ph = phDone
+				return nil
+			}
+		}
+	case phDone:
+		return nil
 	}
 	if !c.ticking {
 		c.last = time.Time{}
@@ -318,18 +494,79 @@ func (c *core) View(w, h int) string {
 
 func (c *core) header(w int, right string) string {
 	s := c.s
-	left := s.b(s.accent).Render(" "+c.info.Icon+"  "+c.info.Title) + "  "
+	left := s.b(s.accent).Render("  "+c.info.Icon+" "+c.info.Title) + "  "
 	return spread(left, right+" ", w)
 }
 
 func (c *core) playView(w, h int) []string {
+	if c.paused {
+		return c.pauseView(w, h)
+	}
 	out := []string{c.header(w, c.g.status())}
 	out = append(out, fitLines(c.g.body(w, max(0, h-2)), h-2)...)
 	return append(out, " "+c.g.footer(w-1))
 }
 
+func (c *core) pauseView(w, h int) []string {
+	s := c.s
+	bodyH := max(0, h-2)
+	labels := []string{"Resume", "Restart", "Quit"}
+	note := "clock frozen"
+	noteCol := s.subtle
+	if c.pauseSel == 2 {
+		note = "score won't be kept"
+		noteCol = s.orange
+	}
+	var block []string
+	if bodyH >= 5 && w >= 36 {
+		btns := s.buttonRow(w-6, labels, c.pauseSel)
+		innerW := 34
+		for _, b := range btns {
+			innerW = max(innerW, lipgloss.Width(b)+2)
+		}
+		innerW = min(innerW, w-4)
+		bs := s.c(s.accent)
+		title := " Paused "
+		rightD := max(0, innerW-1-len(title))
+		block = append(block, bs.Render("╭─")+s.b(s.accent).Render(title)+bs.Render(strings.Repeat("─", rightD)+"╮"))
+		row := func(content string) string {
+			cw := lipgloss.Width(content)
+			if cw > innerW {
+				content = padTo(content, innerW)
+				cw = innerW
+			}
+			lpad := (innerW - cw) / 2
+			rpad := innerW - cw - lpad
+			return bs.Render("│") + strings.Repeat(" ", lpad) + content + strings.Repeat(" ", rpad) + bs.Render("│")
+		}
+		if bodyH >= len(btns)+4 {
+			block = append(block, row(""))
+		}
+		for _, b := range btns {
+			block = append(block, row(b))
+		}
+		if bodyH >= len(btns)+4 {
+			block = append(block, row(""))
+		}
+		lbl := " " + trunc(note, max(0, innerW-4)) + " "
+		leftD := innerW - 1 - lipgloss.Width(lbl)
+		if leftD >= 1 {
+			block = append(block, bs.Render("╰"+strings.Repeat("─", leftD))+s.c(noteCol).Render(lbl)+bs.Render("─╯"))
+		} else {
+			block = append(block, bs.Render("╰"+strings.Repeat("─", innerW)+"╯"))
+		}
+	} else {
+		block = append(block, s.b(s.accent).Render("Paused"))
+		block = append(block, s.buttonRow(w-2, labels, c.pauseSel)...)
+	}
+	body := centerBlock(squeeze(block, bodyH, min(len(block), bodyH)), w, bodyH)
+	out := append([]string{c.header(w, c.g.status())}, body...)
+	return append(out, " "+s.keysFit(w-1, "←→", "select", "enter", "confirm", "esc", "resume"))
+}
+
 func (c *core) readyView(w, h int) []string {
 	s := c.s
+	bodyH := max(0, h-2)
 	var block []string
 	title := []string{s.b(s.accent).Render(c.info.Icon + "  " + strings.ToUpper(c.info.Title))}
 	if up := strings.ToUpper(c.info.Title); bigWidth(up) <= w-2 && h >= 20 {
@@ -342,7 +579,7 @@ func (c *core) readyView(w, h int) []string {
 		for i, l := range wrapLines(r, iw-2) {
 			b := "  "
 			if i == 0 {
-				b = s.c(s.accent).Render("▸ ")
+				b = s.c(s.subtle).Render("• ")
 			}
 			block = append(block, padTo(b+s.c(s.fg).Render(l), iw))
 		}
@@ -351,12 +588,16 @@ func (c *core) readyView(w, h int) []string {
 	if c.best > 0 {
 		block = append(block, s.c(s.yellow).Render(" best "+itoa(c.best)), "")
 	}
-	block = append(block, s.keys("enter", "start", "esc", "back"))
-	if len(block) > h && len(title) > 1 {
+	btns := s.buttonRow(w-2, []string{"Start", "Back"}, c.readySel)
+	block = append(block, btns...)
+	keep := len(btns)
+	if len(block) > bodyH && len(title) > 1 {
 		block[0] = s.b(s.accent).Render(c.info.Icon + "  " + strings.ToUpper(c.info.Title))
 		block = slices.Delete(block, 1, len(title))
 	}
-	return centerBlock(squeeze(block, h, 1), w, h)
+	body := centerBlock(squeeze(block, bodyH, keep), w, bodyH)
+	out := append([]string{c.header(w, "")}, body...)
+	return append(out, " "+s.keysFit(w-1, "←→", "select", "enter", "confirm", "esc", "back"))
 }
 
 // squeeze shortens a block to h lines: blank spacer lines go first, then
@@ -402,7 +643,7 @@ func (c *core) countView(w, h int) []string {
 	}
 	block = append(block, "", s.c(s.subtle).Render(c.info.Icon+"  "+c.info.Title))
 	body := centerBlock(block, w, h-2)
-	return append(append([]string{c.header(w, "")}, body...), " "+s.keys("esc", "quit"))
+	return append(append([]string{c.header(w, "")}, body...), " "+s.keysFit(w-1, "enter", "skip", "esc", "quit"))
 }
 
 func (c *core) resultsView(w, h int) []string {
@@ -440,12 +681,19 @@ func (c *core) resultsView(w, h int) []string {
 	for _, l := range wrapLines(c.g.takeaway(), iw) {
 		block = append(block, s.c(s.cyan).Render(l))
 	}
-	block = append(block, "", s.keys("enter", "continue"))
+	btns := s.buttonRow(w-2, []string{"Play again", "Back to arcade"}, c.resultsSel)
+	block = append(block, "")
+	block = append(block, btns...)
+	keep := len(btns)
 	if bigWidth(score) > w-4 || len(block) > h-1 {
 		small := s.b(s.accent).Render(score) + s.c(s.subtle).Render(" points")
 		block = slices.Concat(block[:scoreAt], []string{small}, block[bigEnd:])
 	}
-	body := centerBlock(squeeze(block, h-1, 1), w, h-1)
+	if len(block)+1 <= h-1 {
+		block = append(block, s.keysFit(w-2, "←→", "select", "enter", "confirm", "esc", "arcade"))
+		keep++
+	}
+	body := centerBlock(squeeze(block, h-1, keep), w, h-1)
 	if c.newBest && c.since() < celebrate {
 		sparkle(body, w, c.since(), c.s, c.tok)
 	}

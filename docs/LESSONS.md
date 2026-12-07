@@ -29,7 +29,7 @@ title = "Making and moving files"
 level = "beginner"               # beginner | intermediate
 summary = "touch, mkdir, cp, mv, rm"   # one line, shown in the sidebar/detail
 intro = """
-Markdown shown at the top of the lesson. Keep it short: 3–8 sentences,
+Markdown shown in the Guide › Briefing tab. Keep it short: 3–8 sentences,
 one idea, one example in a ```bash fence. Second person, no filler.
 """
 
@@ -62,10 +62,10 @@ dir = true
 | `quiz`    | picks one of `choices`                            | `prompt`, `choices`, `correct`     |
 | `explore` | runs a read-only command on the real system and reads the output | `prompt`, `command`     |
 
-Common optional fields: `hint`, `explain` (shown after success), `setup` (do only).
+Common optional fields: `note` (compact just-in-time concept/reference callout shown right under `prompt` while solving), `hint`, `explain` (shown after success, or beside output on `explore`), `setup` (do only). Built-in lessons avoid passive `read` steps in favor of `note` on active steps or crisp `quiz`/`explore` steps.
 
 - `type`: `accept` is a list of Go regexps matched against the trimmed command line (whitespace collapsed to single spaces). Anchor them (`^…$`). Accept reasonable variants (`-Syu` vs `-Suy`, with/without `.service`, `sudo` where it is required). `answer` is the canonical form shown on reveal.
-- `quiz`: `correct` is the 0-based index. 3–4 choices, plausible distractors. `explain` says why the right one is right.
+- `quiz`: `correct` is the 0-based index. 3–4 choices, plausible distractors. `explain` says why the right one is right. Optional `why` (array of strings, same length as `choices`, `""` at `correct`, each entry single-line and ≤ 96 runes) gives per-distractor feedback explaining why that wrong choice is wrong.
 - `explore`: `command` runs on the **host**, unsandboxed, 5 s timeout, no stdin. It MUST be read-only (`--help`, `list`, `status`, `current`, `hyprctl clients`, `pacman -Qi`, …). Never anything that changes state.
 - `quiz` and `type` steps become spaced-repetition review cards once completed. Set `card = false` to opt out.
 
@@ -88,9 +88,11 @@ All checks of a step must pass. They are evaluated after every command the learn
 
 Use `output_*` + `command_regex` together when the point is to *see* something (e.g. `wc -l`), since any command could print the text.
 
+Every `[[step.check]]` also accepts an optional `msg` string to override the default diagnostic message when that check fails. Use it for domain-specific checks (e.g. bare repositories, active merge conflicts, or expecting empty stdout/stderr); keep `msg` spoiler-free so it guides without giving away the answer.
+
 ## Sandbox
 
-`do` steps run inside bubblewrap: read-only `/usr` and `/etc`, private writable home `/home/learner` (persisted per lesson under `~/.cache/omalearn/sandbox/<lesson-id>`), tmpfs `/tmp`, no network, no sudo, 10 s timeout, stdin closed, `PAGER=cat`. Each command runs in a fresh `bash -c`; the current directory, exported variables and anything in `~/.bashrc` (sourced before every command, aliases enabled) carry over between commands. Interactive programs (vim, less, top) don't work there: teach those with `read`/`quiz`/`type`.
+`do` steps run inside bubblewrap: read-only `/usr` and `/etc`, private writable home `/home/learner` (persisted per lesson under `~/.cache/omalearn/sandbox/<lesson-id>`), tmpfs `/tmp`, no network, no sudo, 10 s timeout, stdin closed, `PAGER=cat`. Each command runs in a fresh `bash -c`; the current directory, exported variables and anything in `~/.bashrc` (sourced before every command, aliases enabled) carry over between commands. Interactive programs (vim, less, top) don't work there: teach those with `quiz`/`type` and concise `note` callouts.
 
 The sandbox home is created empty when the lesson starts. Each lesson must build its own files with `setup` (on the first step that needs them; setup runs once, when the step is reached). `alt+r` resets the lesson sandbox; on entering a step, earlier `do` answers are replayed so the sandbox is always in the expected state.
 
@@ -102,3 +104,4 @@ Anything needing root, the network, or the real desktop (pacman, systemctl, hypr
 - Prompts say *what to achieve*, not which command (the hint gives a nudge, `answer` gives it away).
 - Commands and facts must be correct for current Arch Linux / Omarchy. Check `--help`/`man` on this machine; don't rely on memory.
 - No emoji. Nerd Font glyphs only in `tracks.toml` icons.
+- **Never remove or reorder existing steps without adding a `progress.State.Migrate` revision.** Saved progress (`Done[id]`) and spaced-repetition card IDs (`<lesson-id>#<i>`) are index-keyed; shifting step indexes without a migration corrupts existing learners' state.

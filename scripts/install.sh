@@ -19,11 +19,23 @@ echo "Go: ${GO[*]}"
 command -v bwrap >/dev/null || echo "warning: bubblewrap missing (sudo pacman -S bubblewrap); practice steps need it"
 
 BIN_DIR=${OMALEARN_BIN_DIR:-$HOME/.local/bin}
+[[ $BIN_DIR != / ]] && BIN_DIR=${BIN_DIR%/}
 mkdir -p "$BIN_DIR"
 "${GO[@]}" build -trimpath -ldflags "-s -w" -o "$BIN_DIR/omalearn" .
 "$BIN_DIR/omalearn" --version
 
-if [[ ${1:-} != --no-launcher ]] && command -v omarchy-tui-install >/dev/null; then
-  omarchy-tui-install omalearn "$BIN_DIR/omalearn" tile "$PWD/assets/omalearn.svg"
-  echo "launcher entry added: Super+Space → omalearn"
+if [[ ${1:-} != --no-launcher ]]; then
+  if command -v omarchy-tui-install >/dev/null; then
+    omarchy-tui-install omalearn "$BIN_DIR/omalearn" tile "$PWD/assets/omalearn.svg"
+    echo "launcher entry added: Super+Space → omalearn"
+  else
+    echo "warning: omarchy-tui-install not found; skipping app-launcher entry (pass --no-launcher to suppress)"
+  fi
 fi
+
+case ":${PATH:-}:" in
+  *":${BIN_DIR}:"*) ;;
+  *)
+    echo "note: $BIN_DIR is not on your PATH; add it (export PATH=\"$BIN_DIR:\$PATH\") or run $BIN_DIR/omalearn"
+    ;;
+esac

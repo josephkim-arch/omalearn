@@ -47,6 +47,7 @@ example = "git pull --rebase"
 [[step]]
 kind = "do"
 prompt = "Make a bare repository at `server/proj.git` in your home. It will act as the shared server."
+note = "A **bare** repository stores only git's metadata (no working files) so it can act as a server — pass `--bare` to `git init`."
 hint = "`git init` has a flag for a repository without a working tree."
 answer = "git init --bare server/proj.git"
 explain = "A bare repo holds what normally sits inside `.git` (`HEAD`, `objects`, `refs`) and nothing else, so nobody edits files there directly. By convention its name ends in `.git`."
@@ -57,6 +58,7 @@ setup = [
 [[step.check]]
 type = "path_exists"
 path = "server/proj.git/HEAD"
+msg = "Bare repository metadata isn't at the target path yet — initialize a bare repo there without a working tree."
 [[step.check]]
 type = "path_exists"
 path = "server/proj.git/objects"
@@ -68,6 +70,7 @@ path = "server/proj.git/.git"
 [[step]]
 kind = "do"
 prompt = "Go into the `proj` repository and register the bare repo as its remote named `origin`."
+note = "`git remote add NAME URL` registers a remote repository under a short name (usually `origin`); a local path works as a URL."
 hint = "`git remote add NAME URL`. Use `~/server/proj.git` as the URL. Got it wrong? `git remote set-url origin NEW-URL` fixes it."
 answer = "cd ~/proj && git remote add origin ~/server/proj.git"
 explain = "`git remote -v` lists it twice, once for fetch and once for push. With GitHub the URL would look like `git@github.com:you/proj.git`."
@@ -82,6 +85,7 @@ path = "proj"
 [[step]]
 kind = "do"
 prompt = "Upload `main` to `origin`, and make it the branch's upstream so later pushes and pulls need no arguments."
+note = "`git push -u REMOTE BRANCH` uploads commits and sets the upstream tracking branch so plain `git push`/`git pull` work afterward."
 hint = "`git push` with the *set upstream* flag, the remote, then the branch."
 answer = "git push -u origin main"
 explain = "`[new branch] main -> main` means the server didn't have it yet. `git status` now also says whether you're ahead of or behind `origin/main`."
@@ -99,6 +103,7 @@ pattern = '\[branch "main"\]\n\s*remote = origin'
 [[step]]
 kind = "do"
 prompt = "Pretend you're on a second computer: clone the server repository into a folder `laptop` in your home."
+note = "`git clone SOURCE [DEST]` copies a repository (URL or local path) into `DEST`, wires up `origin`, and checks out the default branch."
 hint = "`git clone SOURCE DEST`; both can be paths like `~/...`."
 answer = "git clone ~/server/proj.git ~/laptop"
 explain = "The clone already knows `origin` and tracks `origin/main`, so `git pull` and `git push` work there without setup."
@@ -120,7 +125,13 @@ choices = [
   "They are aliases",
 ]
 correct = 0
-explain = "`git fetch` is always safe: your branches and files stay put, and you can inspect `origin/main` first. `git pull` = fetch + integrate. With no pull settings, as in this practice shell, git fast-forwards when it can; if you and the remote both have new commits it stops and asks you to choose `--rebase` or `--no-rebase` (merge). Omarchy's git config sets `pull.rebase` to `true`, so in your own terminal `git pull` rebases your commits on top of theirs."
+why = [
+  "",
+  "git fetch downloads all configured remote branches, not just one.",
+  "Neither command uploads commits; sending local work takes git push.",
+  "They are separate commands; git pull runs git fetch plus an extra step.",
+]
+explain = "`git fetch` only updates `origin/*` safely; `git pull` fetches and integrates into your branch. (Omarchy sets `pull.rebase=true`; stock git asks when branches diverge.)"
 
 [[step]]
 kind = "do"

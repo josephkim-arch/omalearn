@@ -28,24 +28,9 @@ desc = "Detailed file info; -c '%a %U %n' prints octal mode, owner and name."
 example = "stat -c '%a %n' report.txt"
 
 [[step]]
-kind = "read"
-prompt = """
-What `r`, `w`, `x` mean depends on the type:
-
-| | file | directory |
-|---|---|---|
-| `r` | read contents | list names (`ls`) |
-| `w` | change contents | create, delete, rename entries inside |
-| `x` | run as a program | enter it (`cd`) and reach files inside |
-
-Deleting a file needs `w` on its *directory*, not on the file itself.
-
-Omarchy note: your terminal's `ls` is `eza -lh`, which shows permissions without the link count and colours them. Use `command ls -l` for the classic layout.
-"""
-
-[[step]]
 kind = "do"
 prompt = "List your home in long format and find the file that its group can read but not write."
+note = "Three triplets (**u**ser, **g**roup, **o**thers): `r` read/list, `w` write/modify dir, `x` run or `cd` in. (Omarchy aliases `ls` to `eza -lh`.)"
 hint = "`ls` with the long-format flag."
 answer = "ls -l"
 explain = "`report.txt` shows `-rw-r-----`: group gets `r--`. `deploy.sh` has `x` for owner and group, `shared/` starts with `d`."
@@ -71,6 +56,12 @@ choices = [
   "Nothing",
 ]
 correct = 0
+why = [
+  "",
+  "rwx is the first triplet (owner); the group triplet has - where w would be.",
+  "Only run would be --x; the group triplet here has r set too.",
+  "--- (nothing) is the last triplet, which applies to others, not the group.",
+]
 explain = "The middle triplet `r-x` is the group's: read and execute. Others get `---`."
 
 [[step]]
@@ -83,6 +74,12 @@ choices = [
   "The directory is deleted",
 ]
 correct = 2
+why = [
+  "On directories, x means search/traverse permission, not running a program.",
+  "The owner has r, which lets ls list names — missing x blocks traversal first.",
+  "",
+  "cd only changes your working directory; it never removes files or folders.",
+]
 explain = "Directories almost always have `x` wherever they have `r`. That's why the usual directory modes are 755 and 700."
 
 [[step]]
@@ -94,6 +91,7 @@ explain = "`/etc/passwd` is world-readable, `/etc/shadow` is root-only (`rw-----
 [[step]]
 kind = "do"
 prompt = "Print the permissions of `report.txt` as an octal number."
+note = "`stat FILE` prints detailed metadata, including octal permissions; `-c FORMAT` picks fields (`%a` octal mode, `%n` name)."
 hint = "`stat` shows it in its `Access:` line. `stat -c '%a %n' FILE` prints just the number and name."
 answer = "stat -c '%a %n' report.txt"
 explain = "Each digit is one triplet: r=4, w=2, x=1, added up. `rw-` = 6, `r--` = 4, `---` = 0, so 640. The next lesson uses these numbers with chmod."
@@ -107,6 +105,7 @@ pattern = '^stat '
 [[step]]
 kind = "do"
 prompt = "Show the permissions of the `shared` directory itself, not the files inside it."
+note = "`ls -l DIR` lists what's inside a directory; add `-d` to inspect the directory entry itself."
 hint = "`ls -l DIR` lists DIR's contents. One extra flag lists the directory entry."
 answer = "ls -ld shared"
 explain = "`ls -ld ~/.ssh` is a quick check that your SSH folder is `drwx------`."

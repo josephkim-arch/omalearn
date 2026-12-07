@@ -18,30 +18,29 @@ import (
 
 // Options configure the sequence.
 type Options struct {
-	Short    bool   // returning user: ~1.5s version (no boot log, no warp)
-	Version  string // shown bottom-right, e.g. "0.3.0"
-	Name     string // $USER, may be ""
-	Greeting string // optional extra line, e.g. "Lv 4 · 7-day streak"
-	Tracks   int    // track count for the boot log; 0 = unnamed
-	Seed     int64  // randomness; 0 = time-based
+	Short    bool             // returning user: ~1.5s version (no boot log, no warp)
+	Version  string           // shown bottom-right, e.g. "2.0.0"
+	Name     string           // $USER, may be ""
+	Greeting string           // optional extra line, e.g. "Lv 4 · 7-day streak"
+	Tracks   int              // track count for the boot log; 0 = unnamed
+	Seed     int64            // randomness; 0 = time-based
+	OnAudio  func(cue string) // optional callback for beat-synced intro audio
 }
 
 const (
 	frame    = 33 * time.Millisecond
 	maxDT    = 100 * time.Millisecond
-	idleFull = 1.5 // seconds the final frame lingers before Done
-	idleShrt = 0.6
-	subtitle = "learn the Omarchy command line by doing it"
+	subtitle = "Learn Omarchy & the Linux CLI — with DHH"
 	cps      = 60.0 // typewriter speed
 )
 
 // timeline (seconds)
 type timeline struct {
-	bootEnd, warpEnd            float64
-	rainAt                      float64
-	decodeAt, decodeDur         float64
-	shimmerAt, shimmerDur       float64
-	subAt, greetAt, final, done float64
+	bootEnd, warpEnd      float64
+	rainAt                float64
+	decodeAt, decodeDur   float64
+	shimmerAt, shimmerDur float64
+	subAt, greetAt, final float64
 }
 
 func newTimeline(short bool) timeline {
@@ -49,7 +48,7 @@ func newTimeline(short bool) timeline {
 		return timeline{
 			rainAt: 0, decodeAt: 0.05, decodeDur: 0.6,
 			shimmerAt: 0.55, shimmerDur: 0.55,
-			subAt: 0.45, greetAt: 0.95, final: 1.15, done: 1.15 + idleShrt,
+			subAt: 0.45, greetAt: 0.95, final: 1.15,
 		}
 	}
 	tl := timeline{
@@ -58,9 +57,8 @@ func newTimeline(short bool) timeline {
 		shimmerAt: 3.85, shimmerDur: 0.75,
 		subAt: 3.9,
 	}
-	tl.greetAt = tl.subAt + float64(len(subtitle))/cps + 0.05
+	tl.greetAt = tl.subAt + float64(utf8.RuneCountInString(subtitle))/cps + 0.05
 	tl.final = tl.greetAt + 0.35
-	tl.done = tl.final + idleFull
 	return tl
 }
 
@@ -97,6 +95,15 @@ type Model struct {
 	rainT float64 // rain time already simulated
 	boot  []bootLine
 	logo  []string // plain BigText rows (nil = plain-text layout)
+
+	// beat-synced audio triggers
+	audBoot     bool
+	audBootLine int
+	audGlitch   bool
+	audWarp     bool
+	audDecode   bool
+	audReveal   bool
+	audSubChars int
 }
 
 // New builds the intro for a palette.
@@ -134,7 +141,17 @@ func (m *Model) Init() tea.Cmd {
 	}
 	m.gen++ // supersede any earlier tick chain
 	m.last = time.Time{}
+	if !m.o.Short && !m.audBoot {
+		m.audBoot = true
+		m.emitAudio("intro_boot")
+	}
 	return m.tick()
+}
+
+func (m *Model) emitAudio(cue string) {
+	if m.o.OnAudio != nil {
+		m.o.OnAudio(cue)
+	}
 }
 
 // Update handles the intro's own ticks and key presses (any key skips to
@@ -163,6 +180,13 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 
 // Skip jumps to the final frame and marks the intro Done.
 func (m *Model) Skip() {
+	if !m.done {
+		if m.t < m.tl.final {
+			m.emitAudio("intro_skip")
+		} else {
+			m.emitAudio("intro_confirm")
+		}
+	}
 	if m.t < m.tl.final+0.3 {
 		m.t = m.tl.final + 0.3 // past the hint fade-in
 	}
@@ -170,7 +194,10 @@ func (m *Model) Skip() {
 	m.done = true
 }
 
-// Done reports whether the intro has finished (key pressed or idle timeout).
+// Ready reports whether the intro animation has reached the "press any key" prompt.
+func (m *Model) Ready() bool { return m.done || m.t >= m.tl.final }
+
+// Done reports whether the user has dismissed the intro with a key press.
 func (m *Model) Done() bool { return m.done }
 
 // Elapsed is the animation clock.
@@ -193,8 +220,63 @@ func (m *Model) Advance(dt time.Duration) {
 		m.warp.Step(dt)
 	}
 	m.stepRain()
-	if m.t >= m.tl.done {
-		m.done = true
+	m.stepAudio()
+}
+
+// stepAudio fires beat-synced chiptune audio cues as the intro crosses each
+// visual phase (boot ticks, pre-warp glitch, hyperspace warp, rain decode,
+// logo shimmer reveal, and slogan typewriter blips).
+func (m *Model) stepAudio() {
+	if m.o.OnAudio == nil {
+		return
+	}
+	tl := m.tl
+	if !m.o.Short {
+		if !m.audBoot {
+			m.audBoot = true
+			m.emitAudio("intro_boot")
+		}
+		if m.t < tl.bootEnd-0.20 {
+			vis := 0
+			for _, l := range m.boot {
+				if l.at <= m.t {
+					vis++
+				}
+			}
+			if vis >= m.audBootLine+3 {
+				m.audBootLine = vis
+				m.emitAudio("intro_tick")
+			}
+		}
+		if !m.audGlitch && m.t >= tl.bootEnd-0.20 {
+			m.audGlitch = true
+			m.emitAudio("intro_glitch")
+		}
+		if !m.audWarp && m.t >= tl.bootEnd {
+			m.audWarp = true
+			m.emitAudio("intro_warp")
+		}
+		if !m.audDecode && m.t >= tl.decodeAt {
+			m.audDecode = true
+			m.emitAudio("intro_decode")
+		}
+		if !m.audReveal && m.t >= tl.shimmerAt {
+			m.audReveal = true
+			m.emitAudio("intro_reveal")
+		}
+	} else {
+		if !m.audReveal && m.t >= tl.decodeAt {
+			m.audReveal = true
+			m.emitAudio("intro_short")
+		}
+	}
+	if m.t >= tl.subAt {
+		total := utf8.RuneCountInString(subtitle)
+		n := min(total, int((m.t-tl.subAt)*cps))
+		if n >= m.audSubChars+4 {
+			m.audSubChars = n
+			m.emitAudio("intro_type")
+		}
 	}
 }
 
@@ -308,7 +390,7 @@ func bootLog(o Options, themeName string, seed int64) []bootLine {
 		ok("Started Tab Completion Sharpener."),
 		{kind: 3, text: "Coffee level low, continuing anyway."},
 		ok("Created slice Pipes and Redirects."),
-		ok("Started XP accounting."),
+		ok("Started progress tracker."),
 		ok("Started Streak Keeper."),
 		st("Starting Hint Dispenser..."),
 		ok("Started Hint Dispenser (rationed)."),
@@ -480,8 +562,8 @@ func (m *Model) drawLogo() {
 		logo, lw, lh = []string{word}, len(word), 1
 	}
 	sub := subtitle
-	for _, s := range []string{"learn the shell by doing it", "learn by doing"} {
-		if len(sub) > w-2 {
+	for _, s := range []string{"Learn Omarchy & Linux CLI — DHH", "Learn Omarchy with DHH"} {
+		if utf8.RuneCountInString(sub) > w-2 {
 			sub = s
 		}
 	}
@@ -524,11 +606,12 @@ func (m *Model) drawLogo() {
 
 	// subtitle (typewriter with cursor)
 	if t >= tl.subAt {
+		subLen := utf8.RuneCountInString(sub)
 		n := int((t - tl.subAt) * cps)
 		s := fx.Typewriter(sub, n)
-		x := (w - len(sub)) / 2
+		x := (w - subLen) / 2
 		c.Text(x, sy, s, m.c.Dim)
-		if n < len(sub) || math.Mod(t, 0.9) < 0.45 {
+		if n < subLen || math.Mod(t, 0.9) < 0.45 {
 			if t < tl.final+0.6 { // cursor blinks briefly, then hides
 				c.Set(x+utf8.RuneCountInString(s), sy, '▌', m.c.Accent)
 			}

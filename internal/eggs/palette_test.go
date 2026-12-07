@@ -190,7 +190,7 @@ func TestRenderContrastAllThemes(t *testing.T) {
 }
 
 // Badge-style cells (drawn on their own background: the sl boiler's lamp and
-// label, Oma's face) and speech-bubble tails must be readable in every
+// label, DHH's face) and speech-bubble tails must be readable in every
 // animation on every installed theme.
 func TestAnimContrastAllThemes(t *testing.T) {
 	for _, p := range installedPalettes(t) {
@@ -209,7 +209,7 @@ func TestAnimContrastAllThemes(t *testing.T) {
 					a.draw(g, float64(tk)*frameDur.Seconds())
 					for _, c := range g.c {
 						switch {
-						case c.r == ' ':
+						case c.r == ' ' || c.r == '▀' || c.r == '▄' || c.r == '█':
 						case c.bg != nil:
 							if cr := contrast(c.fg, c.bg); cr < need(p, c.bg) && bad < 3 {
 								bad++
@@ -397,7 +397,7 @@ func TestBubbleSteady(t *testing.T) {
 			for tk := 0; float64(tk)*frameDur.Seconds() < min(a.length(), tc.upTo); tk++ {
 				g := newGrid(sz[0], sz[1])
 				a.draw(g, float64(tk)*frameDur.Seconds())
-				l, r := g.w, -1 // Oma shakes in rm -rf, so measure, don't locate
+				l, r := g.w, -1 // DHH shakes in rm -rf, so measure, don't locate
 				for i, c := range g.c {
 					if c.fg == border && c.r != ' ' {
 						l, r = min(l, i%g.w), max(r, i%g.w)

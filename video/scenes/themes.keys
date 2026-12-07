@@ -1,26 +1,27 @@
-w 1.0
-cp /usr/share/omarchy/themes/anduril-bluechip/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) anduril-bluechip" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/catppuccin/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) catppuccin" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/catppuccin-latte/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) catppuccin-latte" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/ethereal/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) ethereal" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/everforest/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) everforest" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/flexoki-light/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) flexoki-light" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/gruvbox/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) gruvbox" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/hackerman/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) hackerman" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/jade-horse/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) jade-horse" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/kanagawa/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) kanagawa" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/last-horizon/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) last-horizon" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/lumon/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) lumon" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/lupine/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) lupine" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/matte-black/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) matte-black" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/miasma/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) miasma" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/nord/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) nord" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/retro-82/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) retro-82" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/ristretto/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) ristretto" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/rose-pine/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) rose-pine" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/solitude/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) solitude" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/starship/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) starship" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/tokyo-night/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) tokyo-night" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/vantablack/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) vantablack" >> $W/footage/raw/themes.log; w 2.5
-cp /usr/share/omarchy/themes/white/colors.toml $C/st-themes/theme.toml; echo "$(awk '{print $1}' /proc/uptime) white" >> $W/footage/raw/themes.log; w 2.5
-w 1
+# written by capture-all.sh: every stock theme, darkest first (the app polls the file every 2 s)
+wf 'Main Menu'; w 1.5
+cp /usr/share/omarchy/themes/vantablack/colors.toml $C/st-themes/theme.toml; mark vantablack; w 3.0
+cp /usr/share/omarchy/themes/anduril-bluechip/colors.toml $C/st-themes/theme.toml; mark anduril-bluechip; w 3.0
+cp /usr/share/omarchy/themes/last-horizon/colors.toml $C/st-themes/theme.toml; mark last-horizon; w 3.0
+cp /usr/share/omarchy/themes/ethereal/colors.toml $C/st-themes/theme.toml; mark ethereal; w 3.0
+cp /usr/share/omarchy/themes/hackerman/colors.toml $C/st-themes/theme.toml; mark hackerman; w 3.0
+cp /usr/share/omarchy/themes/matte-black/colors.toml $C/st-themes/theme.toml; mark matte-black; w 3.0
+cp /usr/share/omarchy/themes/solitude/colors.toml $C/st-themes/theme.toml; mark solitude; w 3.0
+cp /usr/share/omarchy/themes/retro-82/colors.toml $C/st-themes/theme.toml; mark retro-82; w 3.0
+cp /usr/share/omarchy/themes/tokyo-night/colors.toml $C/st-themes/theme.toml; mark tokyo-night; w 3.0
+cp /usr/share/omarchy/themes/starship/colors.toml $C/st-themes/theme.toml; mark starship; w 3.0
+cp /usr/share/omarchy/themes/catppuccin/colors.toml $C/st-themes/theme.toml; mark catppuccin; w 3.0
+cp /usr/share/omarchy/themes/kanagawa/colors.toml $C/st-themes/theme.toml; mark kanagawa; w 3.0
+cp /usr/share/omarchy/themes/miasma/colors.toml $C/st-themes/theme.toml; mark miasma; w 3.0
+cp /usr/share/omarchy/themes/lumon/colors.toml $C/st-themes/theme.toml; mark lumon; w 3.0
+cp /usr/share/omarchy/themes/jade-horse/colors.toml $C/st-themes/theme.toml; mark jade-horse; w 3.0
+cp /usr/share/omarchy/themes/ristretto/colors.toml $C/st-themes/theme.toml; mark ristretto; w 3.0
+cp /usr/share/omarchy/themes/gruvbox/colors.toml $C/st-themes/theme.toml; mark gruvbox; w 3.0
+cp /usr/share/omarchy/themes/nord/colors.toml $C/st-themes/theme.toml; mark nord; w 3.0
+cp /usr/share/omarchy/themes/everforest/colors.toml $C/st-themes/theme.toml; mark everforest; w 3.0
+cp /usr/share/omarchy/themes/catppuccin-latte/colors.toml $C/st-themes/theme.toml; mark catppuccin-latte; w 3.0
+cp /usr/share/omarchy/themes/rose-pine/colors.toml $C/st-themes/theme.toml; mark rose-pine; w 3.0
+cp /usr/share/omarchy/themes/lupine/colors.toml $C/st-themes/theme.toml; mark lupine; w 3.0
+cp /usr/share/omarchy/themes/flexoki-light/colors.toml $C/st-themes/theme.toml; mark flexoki-light; w 3.0
+cp /usr/share/omarchy/themes/white/colors.toml $C/st-themes/theme.toml; mark white; w 3.0
+w 0.5

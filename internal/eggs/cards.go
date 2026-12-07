@@ -66,7 +66,7 @@ func fortuneCard(tip string, w int, p theme.Palette) string {
 	return strings.Join(out, "\n")
 }
 
-// fetchCard is a fastfetch-style card with Oma as the logo.
+// fetchCard is a fastfetch-style card with DHH as the logo.
 func fetchCard(info [][2]string, w int, p theme.Palette) string {
 	keyW := 9
 	key := ink(p, p.Accent)
@@ -86,13 +86,21 @@ func fetchCard(info [][2]string, w int, p theme.Palette) string {
 	if w >= logoW+30 {
 		logo = strings.Split(mascot.Render(mascot.Happy, 0, p), "\n")
 	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
+	n := len(rows)
+	if len(logo) > n {
+		n = len(logo)
+	}
+	out := make([]string, n)
+	for i := 0; i < n; i++ {
+		r := ""
+		if i < len(rows) {
+			r = rows[i]
+		}
 		left := ""
 		if logo != nil {
 			left = strings.Repeat(" ", logoW)
-			if j := i - 1; j >= 0 && j < len(logo) {
-				left = logo[j] + "  "
+			if i < len(logo) {
+				left = logo[i] + "  "
 			}
 		}
 		out[i] = ansi.Truncate(left+r, max(w, 1), "…")

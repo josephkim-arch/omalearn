@@ -1,10 +1,14 @@
 package arcade
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"omalearn/internal/theme"
 )
@@ -151,5 +155,55 @@ func TestPipelineDeal(t *testing.T) {
 		if in == 0 && slices.Contains(pp.mark, 1) {
 			t.Errorf("puzzle %d: the untouched deal was marked %v", i+1, pp.mark)
 		}
+	}
+}
+
+func TestPipelinePolish(t *testing.T) {
+	g := New("pipeline", theme.Fallback, nil, 0, 5)
+	var cues []string
+	SetSound(g, func(c string) { cues = append(cues, c) })
+	d := startPlay(t, g)
+	cues = nil
+	pp := d.c.g.(*pipeline)
+
+	// Footer at w=60 keeps "h hint"; wider footer shows dynamic "1-N" matching stage count.
+	v60 := ansi.Strip(checkView(t, g, 60, 18, "pipeline 60x18"))
+	if !strings.Contains(v60, "h hint") {
+		t.Fatalf("footer at w=60 missing h hint:\n%s", v60)
+	}
+	v100 := ansi.Strip(checkView(t, g, 100, 30, "pipeline 100x30"))
+	wantSlots := fmt.Sprintf("1-%d", len(pp.tiles))
+	if !strings.Contains(v100, wantSlots) {
+		t.Fatalf("footer at w=100 missing dynamic slot hint %q:\n%s", wantSlots, v100)
+	}
+
+	// While grab==true, pressing enter drops safely without submitting (no miss penalty).
+	d.key("space")
+	if !pp.grab {
+		t.Fatal("space did not grab tile")
+	}
+	d.key("enter")
+	if pp.grab || pp.wrongs != 0 {
+		t.Fatalf("enter while grabbed should drop safely: grab=%v wrongs=%d", pp.grab, pp.wrongs)
+	}
+
+	// h emits "hint" sound cue.
+	cues = nil
+	d.key("h")
+	if !slices.Contains(cues, "hint") {
+		t.Fatalf("hint cues = %v, want hint", cues)
+	}
+
+	// Final-round solved footer says "enter finish".
+	pp.ri = len(pp.order) - 1
+	pp.load()
+	copy(pp.tiles, pp.nearest())
+	d.key("enter")
+	if !pp.solved {
+		t.Fatal("final round not solved")
+	}
+	vFinal := ansi.Strip(checkView(t, g, 60, 18, "pipeline final solved"))
+	if !strings.Contains(vFinal, "enter finish") {
+		t.Fatalf("final-round solved footer missing 'enter finish':\n%s", vFinal)
 	}
 }

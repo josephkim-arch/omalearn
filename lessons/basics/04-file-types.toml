@@ -39,20 +39,9 @@ desc = "Show a directory as a tree. Omarchy aliases lt to eza --tree --level=2 -
 example = "eza --tree --level=2 ~/projects"
 
 [[step]]
-kind = "read"
-prompt = """
-Three file types cover nearly everything you'll meet:
-
-- **regular file** (`-`): text, images, programs, archives
-- **directory** (`d`)
-- **symbolic link** (`l`): a pointer to another path, shown as `name -> target`
-
-There are a few more (`c`/`b` devices in `/dev`, `s` sockets, `p` pipes), but you rarely create those yourself.
-"""
-
-[[step]]
 kind = "do"
 prompt = "Find out what `files/notes.jpg` really contains."
+note = "Three file types in `ls -l`: `-` regular file, `d` directory, `l` symlink (`name -> target`). Linux checks contents, not file extensions."
 hint = "The command is named after what you're asking about."
 answer = "file files/notes.jpg"
 explain = "Despite the name, it's plain text. Image viewers would refuse it; `cat` would print it fine."
@@ -85,6 +74,7 @@ text = "shell script"
 [[step]]
 kind = "do"
 prompt = "Create a symbolic link called `latest` in your home that points to `files/run-me`, then show it in long format."
+note = "Symlinks point to a path by name: `ln -s TARGET LINKNAME` (existing target first, new link second — same order as `cp`)."
 hint = "`ln -s TARGET LINKNAME` (target first, like `cp`). Then `ls -l latest`."
 answer = "ln -s files/run-me latest && ls -l latest"
 explain = "The `l` at the start and `-> files/run-me` mark a symlink. The target path is stored as written, so a relative target is resolved from the link's own folder."
@@ -105,11 +95,18 @@ choices = [
   "latest stays, but now points to nothing (a broken link)",
 ]
 correct = 3
+why = [
+  "rm only unlinks the path you give it — it never hunts down symlinks pointing there.",
+  "Linux doesn't track symlinks pointing at a file, so rm deletes the target.",
+  "A symlink stores only a target path string, never a copy of the file's data.",
+  "",
+]
 explain = "A symlink only stores a path. Delete the target and the link dangles. (Hard links, made by `ln` without `-s`, behave differently.)"
 
 [[step]]
 kind = "do"
 prompt = "Show how much disk space the `files` folder uses, as one human-readable total."
+note = "`du [FLAGS] PATH` measures disk usage: `-s` prints one total per path instead of every subfolder, and `-h` uses human units (K/M/G)."
 hint = "Disk usage: `-s` for a single summary line, `-h` for K/M/G units."
 answer = "du -sh files"
 explain = "`du -sh *` gives one line per item, handy for finding what fills a folder. `df -h` shows free space per filesystem."
@@ -123,6 +120,7 @@ pattern = '[0-9.,]+[KMG]?\s+files'
 [[step]]
 kind = "do"
 prompt = "Show your whole home as a tree."
+note = "`eza` (installed on Omarchy) lists directories and accepts `--tree` for a recursive tree view; pass a path like `.` or `~`."
 hint = "`tree` isn't part of Omarchy's default install, but `eza` is: it has a `--tree` option. Give it the directory explicitly (`.` or `~`)."
 answer = "eza --tree ~"
 explain = "In your own terminal, Omarchy's `lt` alias runs `eza --tree --level=2 --long`. `find .` also lists everything recursively, one path per line."

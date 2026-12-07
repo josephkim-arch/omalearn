@@ -237,23 +237,25 @@ type Props = {
   view?: View;
   bg?: string | null;
   glow?: number; // 0..1 bloom strength, done inside the canvas
+  ss?: number; // backing-store supersampling: 2 keeps text sharp under a tilt or a scale
   style?: React.CSSProperties;
 };
 
 let scratch: HTMLCanvasElement | null = null;
 
-export const Terminal: React.FC<Props> = ({ footage, t = 0, frame, width, height, view, bg, glow = 0, style }) => {
+export const Terminal: React.FC<Props> = ({ footage, t = 0, frame, width, height, view, bg, glow = 0, ss = 1, style }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const ready = useFontsReady();
   const fr = frame ?? frameAt(footage, t);
   const vx = view?.x, vy = view?.y, vw = view?.w;
+  const W = Math.round(width * ss), H = Math.round(height * ss);
   useLayoutEffect(() => {
     const c = ref.current;
     if (!c || !ready) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
     const v = vw === undefined ? undefined : { x: vx!, y: vy!, w: vw };
-    drawFrame(ctx, fr, footage, width, height, { view: v, bg });
+    drawFrame(ctx, fr, footage, W, H, { view: v, bg });
     if (glow > 0) {
       scratch = scratch ?? document.createElement('canvas');
       scratch.width = Math.ceil(width / 4);
@@ -267,9 +269,9 @@ export const Terminal: React.FC<Props> = ({ footage, t = 0, frame, width, height
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = glow;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(scratch, 0, 0, width, height);
+      ctx.drawImage(scratch, 0, 0, W, H);
       ctx.restore();
     }
-  }, [fr, footage, width, height, vx, vy, vw, bg, glow, ready]);
-  return <canvas ref={ref} width={width} height={height} style={style} />;
+  }, [fr, footage, width, height, W, H, vx, vy, vw, bg, glow, ready]);
+  return <canvas ref={ref} width={W} height={H} style={{ display: 'block', width, height, ...style }} />;
 };

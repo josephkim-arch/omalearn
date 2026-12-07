@@ -21,20 +21,9 @@ desc = "Query installed packages: -e explicit, -i info, -l files, -o owner of a 
 example = "pacman -Qo /usr/bin/ls"
 
 [[step]]
-kind = "read"
-prompt = """
-Three letters cover most daily use:
-
-- `-S` install or update from the repositories (needs `sudo`)
-- `-R` remove (needs `sudo`)
-- `-Q` look at what is installed (no `sudo`)
-
-This lesson stays on `-Q`, so nothing can break.
-"""
-
-[[step]]
 kind = "explore"
 prompt = "Show the details of the installed `bash` package: version, size, dependencies, and why it was installed."
+note = "Three pacman operations: `-S` install/update (`sudo`), `-R` remove (`sudo`), `-Q` query installed (read-only, no `sudo`)."
 command = "pacman -Qi bash"
 explain = "`-i` means info. *Install Reason* says whether you asked for the package or it came in as a dependency. *Required By* lists what would break without it."
 
@@ -43,6 +32,12 @@ kind = "quiz"
 prompt = "Which command lists only the packages you installed on purpose, not the dependencies pulled in with them?"
 choices = ["pacman -Q", "pacman -Qe", "pacman -Qd", "pacman -Qi"]
 correct = 1
+why = [
+  "Plain -Q lists every installed package, dependencies included.",
+  "",
+  "-d (--deps) does the reverse: it lists only packages pulled in as deps.",
+  "-i (--info) prints detailed metadata for every installed package.",
+]
 explain = "`-e` means *explicitly installed*. `-Qd` is the opposite: packages installed as dependencies. Plain `-Q` lists everything."
 
 [[step]]
@@ -54,9 +49,10 @@ explain = "`-l` lists every file a package owns: binaries in `/usr/bin`, man pag
 [[step]]
 kind = "type"
 prompt = "Some program lives at `/usr/bin/ls`. Find out which package owns that file."
+note = "Query flags combine with `-Q`: `-e` explicit, `-i` info, `-l` files in a package, `-o FILE` owning package of a file."
 hint = "`-Q` plus the letter for *owns*."
 answer = "pacman -Qo /usr/bin/ls"
-accept = ['^pacman -Qo /usr/bin/ls$', '^pacman -Q --owns /usr/bin/ls$', '^pacman -Qo ls$']
+accept = ['^pacman (-Qo|-Q -o|-Q --owns|--query (-o|--owns)) (/(usr/)?bin/)?ls$']
 explain = "`-Qo` answers *which package owns this file?* It is the reverse of `-Ql`. pacman also accepts a bare command name and looks it up in `PATH`."
 
 [[step]]
@@ -69,6 +65,12 @@ choices = [
   "`pacman -Ss /usr/bin/nmap`",
 ]
 correct = 0
+why = [
+  "",
+  "-Qo queries only installed packages; a missing path returns no owner.",
+  "-Si expects a repo package name, not a file path like /usr/bin/nmap.",
+  "-Ss searches repo package names and descriptions, not their file lists.",
+]
 explain = "`-F` searches the file lists of every repository package. Those lists are a separate download, so refresh them with `sudo pacman -Fy` first (and now and then after that)."
 
 [[step]]
@@ -82,5 +84,5 @@ kind = "type"
 prompt = "Challenge: print the list of files owned by the `ripgrep` package."
 hint = "Query, then the letter for *list*."
 answer = "pacman -Ql ripgrep"
-accept = ['^pacman -Ql ripgrep$', '^pacman -Q --list ripgrep$', '^pacman -Ql ripgrep \| (less|head|grep \S+)$']
+accept = ['^pacman (-Ql|-Q -l|-Q --list|--query (-l|--list)) ripgrep( ?\| ?(less|head|grep \S+))?$']
 explain = "`pacman -Ql ripgrep` shows the `rg` binary, its completions and its man page. Pipe it into `grep bin` to see just the executables."

@@ -39,16 +39,9 @@ desc = "Run CMD1, then CMD2, regardless of success."
 example = "cd ~; ls"
 
 [[step]]
-kind = "read"
-prompt = """
-Programs choose their own non-zero codes. `ls` uses 2 for *no such file*, `grep` uses 1 for *no match* and 2 for real errors, and a command killed by a signal gives 128 + the signal number.
-
-In this sandbox each command line runs in a fresh shell, so `$?` must be read on the same line as the command it reports on.
-"""
-
-[[step]]
 kind = "do"
 prompt = "On one line, run `ls /nope` and then print its exit status."
+note = "Exit status `0` = success, non-zero = failure. `$?` holds the last command's status; chain on one line with `;` to read it here."
 hint = "Separate the two commands with `;`, then `echo $?`."
 answer = "ls /nope; echo $?"
 explain = "2 means *serious trouble* for ls, here a missing path. `true` always returns 0, `false` always 1."
@@ -62,6 +55,7 @@ pattern = '\$\?'
 [[step]]
 kind = "do"
 prompt = "On one line, create a directory `build` and enter it, but only if creating it worked."
+note = "`CMD1 && CMD2` runs `CMD2` only if `CMD1` succeeded (exit 0); `;` always runs both regardless of status."
 hint = "`&&` runs the right side only on success."
 answer = "mkdir build && cd build"
 explain = "This is how scripts avoid running later steps in the wrong place."
@@ -82,11 +76,18 @@ choices = [
   "Creates build-1 and enters it",
 ]
 correct = 1
+why = [
+  "mkdir never overwrites an existing directory; it refuses when the path exists.",
+  "",
+  "Plain mkdir doesn't ignore existing directories — that takes mkdir -p.",
+  "mkdir never auto-numbers names; it tries the exact path you gave it.",
+]
 explain = "`mkdir` exits non-zero on *File exists*, so `&&` stops the chain. `mkdir -p build && cd build` succeeds either way."
 
 [[step]]
 kind = "do"
 prompt = "On one line, check for `~/config.ini` with `ls`, and print `missing` if that check fails."
+note = "`CMD1 || CMD2` runs `CMD2` only if `CMD1` failed (non-zero exit) — the opposite of `&&`, great for fallbacks."
 hint = "`||` runs the right side only on failure."
 answer = "ls ~/config.ini || echo missing"
 explain = "`cmd || exit 1` is the classic way to stop a script when a step fails."
@@ -104,9 +105,15 @@ choices = [
   "false && echo hi",
   "true || echo hi",
   "false; echo hi",
-  "None of them",
+  "true && false && echo hi",
 ]
 correct = 2
+why = [
+  "&& runs the right side only on exit 0, and false exits 1.",
+  "|| runs the right side only on failure, and true already succeeded (exit 0).",
+  "",
+  "&& chains left to right: true runs false, then false stops echo hi.",
+]
 explain = "`;` ignores the status. `&&` needs success, `||` needs failure."
 
 [[step]]

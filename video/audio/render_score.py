@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
-"""omalearn intro score: 72 s, fully synthesized, deterministic.
+"""omalearn 2.0.0 intro scores: two cuts, fully synthesized, deterministic.
 
-Run (from anywhere):
-    cache/score/venv/bin/python audio/render_score.py
-Writes audio/score.wav, audio/stems/music.wav, audio/stems/sfx.wav (48 kHz, stereo,
-24-bit PCM) and audio/events.json (every placed cue hit, used by audio/measure.py).
+    <venv>/bin/python video/audio/render_score.py [--cut github|x|all]      (default: all)
 
-Everything here is generated from oscillators and seeded noise. No samples.
-Stems: music + sfx sum to score.wav sample-for-sample (both carry the master gain
-and the limiter's gain envelope; only the music bus is saturated, before the sum).
+    github   IntroGitHub, 56.000 s  ->  $C/audio/score-github.wav
+    x        IntroX,      32.000 s  ->  $C/audio/score-x.wav   (its own 16-bar arrangement)
+    plus     $C/audio/stems/<cut>-music.wav, $C/audio/stems/<cut>-sfx.wav, $C/audio/events-<cut>.json
+    ($C = $OMALEARN_VIDEO_CACHE or ~/.cache/omalearn-video; 48 kHz, stereo, 24-bit PCM)
 
-To move a hit: edit its number in CUES. Section boundaries are CUES too.
+Every cue time is read from notes/cuts.json (A.cues, B.cues): to move a hit, edit it there.
+The render fails if a cue of that file is never read, or never placed and logged. There is
+no head offset: cue time = film time = audio time.
+
+Everything is generated from oscillators and seeded noise. No samples. The UI sounds use a
+port of the app's own chip voice (internal/sound: 12.5/25/50 % PolyBLEP pulses, the 4-bit
+triangle, the 15-bit LFSR noise) and its cue shapes, transposed into the score's harmony.
+
+Stems: music + sfx sum to the mix sample for sample (both carry the master gain and the
+limiter's gain envelope; only the music bus is saturated, before the sum).
+audio/measure.py checks the written files (ffmpeg and its own onset audit).
 """
+import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 import wave
@@ -21,96 +31,34 @@ import zlib
 
 import numpy as np
 from scipy import linalg, signal
+from scipy.ndimage import minimum_filter1d
 
 # =====================================================================
 # PARAMETERS
 # =====================================================================
 SR = 48000
-DUR = 72.0
-HEAD = 6.0                   # the film opens here (cue times stay absolute); output is DUR - HEAD long
 BPM = 120.0
 BEAT = 60.0 / BPM            # 0.5 s
-BAR = 4 * BEAT               # 2.0 s
+BAR = 4 * BEAT               # 2.0 s; bar lines sit on even seconds in both cuts
 SIXTEENTH = BEAT / 4         # 0.125 s
-SEED = 20261202
+SEED = 20261207
 TARGET_LUFS = -14.0          # integrated, BS.1770-4
 CEILING_DBTP = -1.4          # limiter ceiling, true-peak aware (spec: <= -1.0 dBTP)
 LIMITER_LOOKAHEAD = 0.003    # s
 LIMITER_RELEASE = 0.120      # s (time constant)
 MUSIC_SAT_DRIVE = 0.9        # gentle tanh on the music bus (2x oversampled)
-PAD_S = 8.0                  # render headroom past DUR for tails, trimmed at the end
+PAD_S = 6.0                  # work-buffer room past the end for tails, trimmed at the end
+DIP_LEN = 0.045              # the breath before a big hit: both stems dip for this long ...
+DIP_DB = -14.0               # ... to this level, and are back 2 ms before the hit
+GAP_DB = -60.0               # level of the near-silence before Enter (cut A)
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+CUTS_JSON = os.path.join(HERE, os.pardir, "notes", "cuts.json")
+CUTS = {"github": "A", "x": "B"}       # --cut name -> key in cuts.json
 OUT_DIR = os.path.join(os.environ.get("OMALEARN_VIDEO_CACHE") or os.path.expanduser("~/.cache/omalearn-video"), "audio")
-os.makedirs(OUT_DIR, exist_ok=True)
 
-# ---------------------------------------------------------------------
-# CUES: the picture-locked cue sheet. Seconds. One number per hit.
-# ---------------------------------------------------------------------
-CUES = {
-    # 0-8 VOID
-    "drone_full":      0.8,    # drone fade-in length from HEAD
-    "heartbeat_first": 6.0,    # sub pulse every HEARTBEAT_STEP until "ignition"
-    "blink_first":     6.0,    # cursor-blink tick every beat ...
-    "blink_last":      8.0,    # ... through this time
-    # 8-12 IGNITION
-    "ignition":        8.0,    # riser start
-    "keys": [8.60, 8.74, 8.86, 9.02, 9.14, 9.31, 9.44, 9.57],  # typing "omalearn"
-    "pre_enter_gap":   11.88,  # near-silence from here until "enter"
-    # 12 ENTER
-    "enter":           12.0,   # enter key + impact; boot pulse starts
-    "boot_end":        13.6,
-    # 13.6-16 WARP / DECODE
-    "warp":            13.6,
-    "warp_peak":       14.6,
-    "decode":          15.0,
-    # 16 LOGO LOCK
-    "logo_lock":       16.0,   # braam Dm + sub boom + bright transient
-    # 20-24 MEET OMA
-    "meet_oma":        20.0,   # Oma motif starts
-    "robot_chirp":     20.3,
-    "fill":            23.0,   # drum fill into the drop
-    # 24-36 LEARN BY DOING
-    "drop":            24.0,
-    "sparkles":        [25.0, 27.0, 29.0],   # step solved
-    "cards_learn":     [26.0, 28.0, 30.0],   # reverse swoosh lands here
-    "combos":          [30.5, 31.0],
-    "level_up":        32.0,
-    "lesson_complete": 34.0,   # fireworks crash + pops ...
-    "fireworks_end":   35.5,   # ... until here
-    # 36-48 PLAY
-    "play":            36.0,   # backbeat + brighter arp/lead
-    "game_switches":   [38.0, 40.0, 42.0],
-    "egg_sl":          44.0,   # synth train whistle
-    "egg_matrix":      46.0,   # digital rain shimmer
-    "egg_pops":        [47.0, 47.3],
-    # 48-52 COLLECT
-    "collect":         48.0,   # breakdown, low-pass opening
-    "unlocks":         [48.5, 49.5, 50.5],
-    # 52-62 YOUR OMARCHY
-    "themes":          52.0,   # theme tick every beat ...
-    "themes_half":     56.0,   # ... every half beat ...
-    "themes_16th":     58.0,   # ... every 16th ...
-    "wall":            60.0,   # ... wall of themes + big riser
-    # 62-64 COLLAPSE
-    "collapse":        62.0,
-    "silence":         63.55,  # digital zero from here until "final_hit"
-    # 64-72 FINALE
-    "final_hit":       64.0,
-    "oma_restate":     65.0,
-    "end_card":        68.0,
-    "tail_end":        71.8,   # digital zero from here to DUR
-}
-HEARTBEAT_STEP = 1.0
-
-# Harmony, by bar (bar n starts at (n-1)*BAR). Chord holds until the next entry.
-HARMONY = [
-    (1, "Dm"), (10, "Bb"), (11, "F"), (12, "C"),
-    (13, "Dm"), (14, "Bb"), (15, "F"), (16, "C"), (17, "Bb"), (18, "C"),
-    (19, "Dm"), (20, "Bb"), (21, "F"), (22, "C"), (23, "Bb"), (24, "C"),
-    (25, "Dm"), (26, "Bb"),
-    (27, "Dm"), (28, "Bb"), (29, "F"), (30, "C"), (31, "Bb"), (32, "A"),
-    (33, "D"),
-]
+# Harmony: D minor body, V (A) under the theme wall, D major on the final hit. Each cut
+# places these chords on its own cue times (Score.arrange_github / arrange_x).
 CHORDS = {   # pad voicing (oct 3-4), arp tones (oct 4-5), bass root pitch class
     "Dm": dict(pad=[50, 53, 57, 62, 64], arp=[62, 65, 69, 74, 77], root=2),
     "Bb": dict(pad=[50, 53, 58, 62, 65], arp=[62, 65, 70, 74, 77], root=10),
@@ -120,40 +68,74 @@ CHORDS = {   # pad voicing (oct 3-4), arp tones (oct 4-5), bass root pitch class
     "D":  dict(pad=[50, 54, 57, 62, 64], arp=[62, 66, 69, 74, 78], root=2),
 }
 ARP_PATTERN = [0, 1, 2, 3, 2, 1, 2, 4, 0, 1, 2, 3, 4, 3, 2, 1]
-# Oma's motif: (offset in beats, note, length in beats). Stated in F major at
-# "meet_oma", restated slow in D major at "oma_restate".
-OMA_MOTIF = [(0.0, "C5", 0.5), (0.5, "F5", 0.5), (1.0, "A5", 1.0), (2.0, "G5", 0.5), (2.5, "C6", 1.5)]
-OMA_ANSWER = [(4.0, "Bb5", 0.5), (4.5, "A5", 0.5), (5.0, "G5", 0.5), (5.5, "E5", 0.5)]
-OMA_FINALE = [(0.0, "A4", 1.0), (1.0, "D5", 1.0), (2.0, "F#5", 1.5), (3.5, "E5", 1.0), (4.5, "A5", 1.5)]
-# PLAY / THEMES lead line: per chord, (beat, note, beats)
-LEAD = {
-    "Dm": [(0, "A5", 1.5), (1.5, "G5", 0.5), (2, "F5", 1.0), (3, "E5", 1.0)],
-    "Bb": [(0, "D5", 1.5), (1.5, "F5", 0.5), (2, "Bb5", 2.0)],
-    "F":  [(0, "A5", 1.5), (1.5, "C6", 0.5), (2, "A5", 1.0), (3, "G5", 1.0)],
-    "C":  [(0, "G5", 2.0), (2, "E5", 1.0), (3, "G5", 1.0)],
+# DHH's motif: six notes in a 3+3+2 rhythm (offsets in beats), 1-3-5-6-5-3 of the major
+# chord. Stated as a warm pluck in F at "meet_dhh" (landing on G over C), played as the
+# lead over each chord in PLAY and THEMES, double speed as cut B's hook, and restated
+# slow and wide in D major after the final hit, falling A-F#-D to close.
+MOTIF_RHY = [0.0, 0.75, 1.5, 2.0, 2.75, 3.5]
+MOTIF = {
+    "F":  ["F5", "A5", "C6", "D6", "C6", "A5"],
+    "Dm": ["F5", "A5", "C6", "D6", "C6", "A5"],
+    "Bb": ["D5", "F5", "Bb5", "C6", "Bb5", "F5"],
+    "C":  ["E5", "G5", "C6", "D6", "C6", "G5"],
+    "D":  ["D5", "F#5", "A5", "B5", "A5", "F#5"],
 }
-D_MINOR_SCALE = [62, 64, 65, 67, 69, 70, 72]   # D5 E5 F5 G5 A5 Bb5 C6 (midi 74.. via +12)
+D_MINOR_SCALE = [62, 64, 65, 67, 69, 70, 72]   # D5 E5 F5 G5 A5 Bb5 C6
+# The app's cues are written in C major. Semitones that move them onto each chord
+# (on Dm they become F major: the top of Dm7).
+CHIP_SHIFT = {"Dm": 5, "Bb": -2, "F": 5, "C": 0, "A": -3, "D": 2}
+SOLVE_BELLS = {"Dm": ["F5", "A5", "C6"], "Bb": ["F5", "Bb5", "D6"], "F": ["A5", "C6", "F6"],
+               "C": ["G5", "C6", "E6"], "A": ["E5", "A5", "C#6"], "D": ["F#5", "A5", "D6"]}
 
-# Mix levels (dB, pre-master). Tuned by measurement, see report.md.
+# Groove per section: kick and clap steps (16ths of the bar), hat pattern, arp cutoff and
+# level trim, mid-bass trim (None = off), sub, pad cutoff and trim, lead cutoff (None = off).
+SECT = dict(
+    learn=dict(kick=(0, 4, 8, 12), clap=(), hat="off", arp=2400, arp_lv=0, mb=-2, sub=True, pad=2600, pad_lv=0, lead=None),
+    lift=dict(kick=(), clap=(), hat="16", arp=3600, arp_lv=3, mb=0, sub=False, pad=3000, pad_lv=3, lead=None),
+    keep=dict(kick=(0, 10), clap=(8,), hat="8", arp=1400, arp_lv=-3, mb=None, sub=True, pad=1500, pad_lv=1, lead=None),
+    play=dict(kick=(0, 4, 8, 12), clap=(4, 12), hat="16", arp=4000, arp_lv=2, mb=0, sub=True, pad=3000, pad_lv=1, lead=3400),
+    eggs=dict(kick=(0, 4, 8, 12), clap=(4, 12), hat="16", arp=3600, arp_lv=1, mb=0, sub=True, pad=3000, pad_lv=1, lead=None),
+    themes=dict(kick=(0, 4, 8, 12), clap=(4, 12), hat="open", arp=5000, arp_lv=3, mb=0, sub=True, pad=3600, pad_lv=4, lead=4200),
+    build=dict(kick=(0, 4, 8, 12), clap=(), hat="16", arp=5000, arp_lv=3, mb=0, sub=True, pad=4200, pad_lv=4, lead=None),
+)
+
+# Mix levels (dB, pre-master; instruments peak near 1). Tuned by measurement, see notes/score.md.
 LV = dict(
-    drone=-30, heartbeat=-21, blink=-50, card_swell=-29,
-    riser=-17, keys=-24, rev_swell=-20,
-    enter_click=-12, impact=-6, boot=-31, boot_ticks=-40,
-    warp=-13, decode=-19,
-    braam=-2, boom=-5, hit_transient=-12, hit_crash=-14, air_pad=-24, air=-38,
-    oma_pluck=-17, oma_pad=-28, oma_sub=-22, chirp=-19, light_clicks=-32, fill=-17,
-    kick=-8, sub=-14, hat=-30, clap=-17, crash=-19, arp=-24, pad=-25, lead=-24, midbass=-22,
-    swoosh=-25, sparkle=-22, combo=-19, levelup_brass=-14, levelup_chime=-19, pop=-17,
-    game_hit=-14, glitch=-22, whistle=-18, rain=-24,
-    unlock=-20, bd_riser=-20, tick=-21, big_riser=-16, collapse_swell=-15,
-    final_braam=0, final_chord=-12, final_bells=-18, oma_final=-17,
+    # prompt, boot, warp, decode (cut A)
+    drone=-31, keys=-21, riser=-17, rev_swell=-20, enter_click=-10, impact=-9,
+    boot_beep=-23, boot=-27, boot_ticks=-40, bed=-26, warp=-13, warp_pips=-21, decode=-22, decode_chip=-22,
+    # big hits
+    braam=-8, boom=-11, hit_transient=-13, hit_crash=-15, air_pad=-24, air=-38, reveal=-20,
+    type_tick=-30, greet=-20, any_key=-25,
+    # DHH's motif
+    motif=-13, motif_pad=-23, motif_sub=-26, light_clicks=-32, track_tick=-20, fill=-17,
+    # groove
+    kick=-11, sub=-19, hat=-21, clap=-14, crash=-18, arp=-19, pad=-21, lead=-18, chip_lead=-22, midbass=-19,
+    # UI sounds
+    swoosh=-25, tab=-20, solve=-21, solve_bell=-26, sweep=-27, diag=-19, hint=-24, why=-19, rsearch=-19,
+    key_roll=-16, complete=-18, complete_brass=-14, rocket=-13, pop=-11,
+    near_miss=-25, box_up=-26, search=-14, list_tick=-19,
+    arcade_start=-18, game_hit=-10, slam=-14, glitch=-19, stinger=-17,
+    whistle=-24, chuff=-30, rain=-26,
+    tick=-12, tile=-27, wall_stab=-10, big_riser=-16, collapse_swell=-15,
+    # finale
+    final_braam=-7, final_chord=-12, final_bells=-20, motif_final=-16, cta=-14,
+    # cut B's hook
+    hook_stab=-10, hook_lead=-19,
 )
 
 # =====================================================================
 # BASICS
 # =====================================================================
-N = int(round(DUR * SR))
-L = N + int(PAD_S * SR)
+N = L = 0                    # samples of the cut being rendered, and of its work buffers
+
+
+def set_length(dur):
+    global N, L
+    N = int(round(dur * SR))
+    L = N + int(PAD_S * SR)
+
+
 TWO_PI = 2 * np.pi
 LN1000 = np.log(1000.0)
 
@@ -187,18 +169,6 @@ def rng_for(*keys):
     for k in keys:
         ks.append(zlib.crc32(k.encode()) if isinstance(k, str) else int(round(k * 1000)) & 0xFFFFFFFF)
     return np.random.default_rng(ks)
-
-
-def bar_t(bar):
-    return (bar - 1) * BAR
-
-
-def chord_at(t):
-    name = HARMONY[0][1]
-    for b, c in HARMONY:
-        if bar_t(b) <= t + 1e-9:
-            name = c
-    return name
 
 
 def bass_freq(pc):
@@ -340,6 +310,17 @@ def peq(x, f0, gain_db, q):
     return signal.lfilter(b / a[0], a / a[0], x, axis=-1)
 
 
+def shelf(x, f0, gain_db, slope=0.7):
+    """RBJ high shelf."""
+    A = 10 ** (gain_db / 40)
+    w = TWO_PI * f0 / SR
+    al = np.sin(w) / 2 * np.sqrt((A + 1 / A) * (1 / slope - 1) + 2)
+    c, r = np.cos(w), 2 * np.sqrt(A) * al
+    b = np.array([A * ((A + 1) + (A - 1) * c + r), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - r)])
+    a = np.array([(A + 1) - (A - 1) * c + r, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - r])
+    return signal.lfilter(b / a[0], a / a[0], x, axis=-1)
+
+
 def _rbj_rows(kind, fc, q):
     w = TWO_PI * fc / SR
     c, s = np.cos(w), np.sin(w)
@@ -459,48 +440,14 @@ def pingpong(x, delay_s, fb, taps, lp_fc=4500, hp_fc=250):
 
 
 # =====================================================================
-# MIXER
-# =====================================================================
-class Mixer:
-    def __init__(self):
-        self.b = {}
-        self.events = []
-
-    def bus(self, name):
-        if name not in self.b:
-            self.b[name] = np.zeros((2, L))
-        return self.b[name]
-
-    def add(self, name, t, sig, lvl=0.0, pan=0.0, sends=None, a=0.002, r=0.002):
-        sig = np.asarray(sig, float)
-        st = pan_mono(sig, pan) if sig.ndim == 1 else sig
-        st = edge(st, a, r)
-        g = db(lvl)
-        i0 = ns(t)
-        j0 = 0
-        if i0 < 0:
-            j0, i0 = -i0, 0
-        n = min(st.shape[1] - j0, L - i0)
-        if n <= 0:
-            return
-        seg = g * st[:, j0:j0 + n]
-        self.bus(name)[:, i0:i0 + n] += seg
-        for sb, sl in (sends or {}).items():
-            self.bus(sb)[:, i0:i0 + n] += db(sl) * seg
-
-    def log(self, cue, t, stem, kind="hit", note=""):
-        self.events.append(dict(cue=cue, t=round(float(t), 6), stem=stem, kind=kind, note=note))
-
-
-# =====================================================================
 # INSTRUMENTS (return mono (n,) or stereo (2, n) buffers, peak ~1)
 # =====================================================================
 def kick(rng, punch=1.0):
     n = ns(0.5)
     t = tv(n)
     f = 46 + 120 * np.exp(-t / 0.03) + 60 * np.exp(-t / 0.005)
-    body = sine(f, n) * env_ar(n, 0.002, 0.40)
-    click = lp(hp(rng.standard_normal(n), 900), 4500) * env_ar(n, 0.002, 0.010) * 0.22 * punch
+    body = sine(f, n) * env_ar(n, 0.002, 0.30)
+    click = lp(hp(rng.standard_normal(n), 900), 4500) * env_ar(n, 0.002, 0.010) * 0.28 * punch
     y = softclip(body + click, 1.8)
     return hp(y, 28, 2)
 
@@ -510,7 +457,7 @@ def sub_note(f, gate):
     t = tv(n)
     y = np.sin(TWO_PI * f * t) + 0.22 * np.sin(TWO_PI * 2 * f * t) + 0.06 * np.sin(TWO_PI * 3 * f * t)
     y = softclip(0.9 * y, 1.4)
-    mid = lp(saw(2 * f, n), 420, 2) * 0.28          # harmonics so laptops hear the line
+    mid = lp(saw(2 * f, n), 520, 2) * 0.45          # harmonics so laptops and phones hear the line
     return (y + mid) * env_adsr(n, 0.006, 0.4, 0.9, 0.03, gate)
 
 
@@ -745,52 +692,6 @@ def theme_tick(m, rng, t60, stab=False):
     return (y + tk) * env_ar(n, 0.002, 1e9)
 
 
-def train_whistle(rng, dur_total=1.6):
-    n = ns(dur_total)
-    t = tv(n)
-    blasts = [(0.0, 0.42), (0.55, 1.05)]
-    y = np.zeros(n)
-    doppler = 2 ** ((-0.6 * (1 / (1 + np.exp(-(t - 0.8) / 0.15)))) / 12)
-    for b0, bl in blasts:
-        i0 = ns(b0)
-        m = ns(bl)
-        tt = tv(m)
-        scoop = 2 ** ((-1.0 * np.exp(-tt / 0.035)) / 12)
-        vib = 1 + 0.004 * np.sin(TWO_PI * 5.6 * tt)
-        amp = env_adsr(m, 0.006, 0.08, 0.75, 0.06, bl - 0.07)
-        chuff = bp(rng.standard_normal(m), 900, 4000, 1) * env_ar(m, 0.002, 0.04) * 0.6
-        tone = np.zeros(m)
-        for note, g in (("D5", 1.0), ("F5", 0.85)):
-            f = float(mtof(nm(note))) * scoop * vib * doppler[i0:i0 + m]
-            ph = np.cumsum(f) / SR
-            tone += g * (np.sin(TWO_PI * ph) + 0.22 * np.sin(2 * TWO_PI * ph) + 0.06 * np.sin(3 * TWO_PI * ph))
-            breath = tvf(rng.standard_normal(m), f, "bp", q=9, block=64) * 0.9
-            tone += g * breath
-        y[i0:i0 + m] += tone * amp + chuff
-    pan = np.linspace(0.75, -0.75, n)
-    a = (pan + 1) * np.pi / 4
-    return hp(np.stack([np.cos(a) * y, np.sin(a) * y]), 150, 2)
-
-
-def firework_pop(rng, crackle=0.6):
-    n = ns(1.2)
-    t = tv(n)
-    pop = bp(rng.standard_normal(n), 500, 2600, 1) * env_ar(n, 0.002, 0.035)
-    thump = sine(140 * (1 + np.exp(-t / 0.01)), n) * env_ar(n, 0.002, 0.10)
-    y = pan_mono(0.9 * pop + 0.7 * thump, rng.uniform(-0.4, 0.4))
-    k = int(40 * crackle)
-    for _ in range(k):
-        st = rng.uniform(0.12, 0.95) ** 1.3
-        i0 = ns(st)
-        m = ns(0.004)
-        if i0 + m >= n:
-            continue
-        g = rng.uniform(0.15, 0.5) * (1 - st)
-        grain = hp(rng.standard_normal(m), 2500, 1) * np.hanning(m) * g
-        y[:, i0:i0 + m] += pan_mono(grain, rng.uniform(-0.9, 0.9))
-    return y
-
-
 def glitch_swish(rng):
     n = ns(0.24)
     t = tv(n)
@@ -806,620 +707,1248 @@ def glitch_swish(rng):
     return np.stack([np.cos(a) * y, np.sin(a) * y]) * 1.2
 
 
-def robot_chirp(rng):
-    n = ns(0.34)
+def train_whistle(rng, dur_total=1.6):
+    """Two-tone synth whistle (a short blast, a long one), passing right to left with a
+    little doppler. Everything scales with `dur_total`."""
+    k = dur_total / 1.6
+    n = ns(dur_total)
     t = tv(n)
     y = np.zeros(n)
-    m1 = ns(0.09)
-    f1 = 900 * 2 ** (t[:m1] / 0.09)
-    y[:m1] += (sine(f1, m1) + 0.25 * sine(2 * f1, m1)) * env_adsr(m1, 0.003, 0.05, 0.8, 0.01, 0.08)
-    i2, m2 = ns(0.12), ns(0.2)
-    tt = tv(m2)
-    f2 = 1500 - 500 * np.sin(np.pi * tt / 0.2) + 90 * np.sin(TWO_PI * 18 * tt)
-    y[i2:i2 + m2] += (sine(f2, m2) + 0.3 * sine(2 * f2, m2)) * env_adsr(m2, 0.003, 0.1, 0.75, 0.02, 0.18)
-    y *= 0.7 + 0.3 * np.sin(TWO_PI * 62 * t)
-    return lp(y, 7000, 2)
-
-
-# =====================================================================
-# ARRANGEMENT
-# =====================================================================
-def render():
-    C = CUES
-    mx = Mixer()
-    t_start = time.time()
-    HALL = fdn_ir(4.8, rt60_dc=3.0, rt60_hf=1.3, predelay=0.024, dmin_ms=31, dmax_ms=97, key="hall")
-    ROOM = fdn_ir(1.6, rt60_dc=0.85, rt60_hf=0.45, predelay=0.008, dmin_ms=13, dmax_ms=41, key="room")
-    ROOM = ROOM[:, : ns(1.6)]
-
-    def mu(t, sig, lvl, pan=0.0, hall=None, room=None, delay=None, bus="m", **k):
-        sends = {}
-        if hall is not None: sends["m_hall"] = hall
-        if room is not None: sends["m_room"] = room
-        if delay is not None: sends["m_delay"] = delay
-        if bus == "m_bd":
-            sends = {}      # breakdown bus is filtered as a whole; its sends are added post-filter
-        mx.add(bus, t, sig, LV[lvl] if isinstance(lvl, str) else lvl, pan, sends, **k)
-
-    def fx(t, sig, lvl, pan=0.0, hall=None, room=None, delay=None, **k):
-        sends = {}
-        if hall is not None: sends["s_hall"] = hall
-        if room is not None: sends["s_room"] = room
-        if delay is not None: sends["s_delay"] = delay
-        mx.add("s", t, sig, LV[lvl] if isinstance(lvl, str) else lvl, pan, sends, **k)
-
-    # ------------------------------------------------ 0-8 VOID
-    t_ig = C["ignition"]
-    n = ns(C["pre_enter_gap"])
-    t = tv(n)
-    rng = rng_for("drone")
-    dr = np.zeros((2, n))
-    for m, g, p in ((26, 1.0, 0.0), (38, 0.7, -0.3), (38.07, 0.7, 0.3), (45, 0.35, 0.15), (50, 0.18, -0.2)):
-        lfo = 1 + 0.25 * np.sin(TWO_PI * (0.07 + 0.03 * g) * t + rng.uniform(0, TWO_PI))
-        dr += pan_mono(saw(float(mtof(m)), n, rng.random()) * g * lfo, p)
-    dr = lp(dr, 260, 4)
-    dr = softclip(dr * 0.6, 1.3)
-    dr += 0.6 * pan_mono(np.sin(TWO_PI * float(mtof(38)) * t), 0.0)     # D2 body (laptop-audible)
-    fade = np.clip((t - HEAD) / C["drone_full"], 0, 1)
-    dr *= (0.5 - 0.5 * np.cos(np.pi * fade))
-    swell_out = np.clip((t - (C["pre_enter_gap"] - 1.2)) / 1.2, 0, 1)
-    dr *= 1 - 0.85 * swell_out
-    mu(0.0, dr, "drone", hall=-14, a=0.002, r=0.005)
-
-    k = 0
-    while C["heartbeat_first"] + k * HEARTBEAT_STEP < t_ig - 1e-6:
-        th = C["heartbeat_first"] + k * HEARTBEAT_STEP
-        hb = sub_boom(55.0, 0.6, 1.6)
-        hb2 = np.zeros_like(hb)
-        dd = ns(0.19)
-        hb2[dd:] = 0.45 * hb[: len(hb) - dd]
-        mu(th, lp(hb + hb2, 400, 2), "heartbeat")
-        mx.log("heartbeat", th, "music")
-        k += 1
-
-    k = 0
-    while C["blink_first"] + k * BEAT <= C["blink_last"] + 1e-6:
-        tb = C["blink_first"] + k * BEAT
-        y = chime(1760.0, 0.09, 0.6)
-        fx(tb, y, "blink", pan=0.1, room=-6)
-        mx.log("blink", tb, "sfx")
-        k += 1
-
-    # ------------------------------------------------ 8-12 IGNITION
-    gap = C["pre_enter_gap"]
-    rng = rng_for("ign_riser")
-    r = riser(gap - t_ig, rng, 38, 62, 300, 7000)
-    mu(t_ig, r, "riser", hall=-12, r=0.004)
-    for i, tk in enumerate(C["keys"]):
-        y = keyclick(rng_for("key", tk, i))
-        fx(tk, y, "keys", pan=-0.1 + 0.03 * i, room=-10)
-        mx.log("key", tk, "sfx")
-    rng = rng_for("ign_rev")
-    rs = reverse_swell(1.5, rng, [50, 57, 62, 65], HALL)
-    mu(gap - rs.shape[1] / SR, rs, "rev_swell", a=0.002, r=0.003)
-    mx.log("reverse_swell_end", gap, "music", "end")
-
-    # ------------------------------------------------ 12 ENTER
-    te = C["enter"]
-    fx(te, keyclick(rng_for("enter_key"), big=True), "enter_click", room=-8)
-    mx.log("enter_click", te, "sfx")
-    rng = rng_for("impact")
-    imp = msum((1.0, sub_boom(36.7, 1.6, 3.0)), (0.5, bright_transient(rng)), (0.5, tom(65.4, rng)))
-    mu(te, imp, "impact", hall=-10)
-    mx.log("enter_impact", te, "music")
-    k = 0
-    pent = [74, 81, 77, 84, 79, 74, 86, 81]
-    while te + k * SIXTEENTH < C["boot_end"] - 1e-6:
-        tb = te + k * SIXTEENTH
-        rng = rng_for("boot", tb)
-        f = float(mtof(pent[k % len(pent)] - (12 if k % 4 == 0 else 0)))
-        nn = ns(0.05)
-        y = lp(pulse(f, nn, 0.25, 0.0), 3200, 2) * env_ar(nn, 0.002, 0.04)
-        mu(tb, y, "boot", pan=0.35 * (1 if k % 2 else -1), delay=-10)
-        if rng.random() < 0.7:
-            tt_ = tb + SIXTEENTH * rng.choice([0.25, 0.5, 0.75])
-            nn = ns(0.012)
-            fx(tt_, hp(rng.standard_normal(nn), 8000, 2) * env_ar(nn, 0.002, 0.006), "boot_ticks", pan=rng.uniform(-0.7, 0.7))
-        k += 1
-
-    # ------------------------------------------------ 13.6-16 WARP + DECODE
-    tw, tp, td = C["warp"], C["warp_peak"], C["decode"]
-    rng = rng_for("warp")
-    nn = ns(td - tw + 0.15)
-    tt = tv(nn)
-    pk = tp - tw
-    nz = rng.standard_normal((2, nn))
-    fcw = np.where(tt < pk, 220 * (7500 / 220) ** ((tt / pk) ** 1.3), 7500 * (9000 / 7500) ** np.clip((tt - pk) / (nn / SR - pk), 0, 1))
-    w = tvf(nz, fcw, "bp", q=1.4, block=64)
-    fm = np.where(tt < pk, 70 * (900 / 70) ** ((tt / pk) ** 1.6), 900 * 1.2 ** ((tt - pk) / 0.4))
-    tone = np.stack([saw(fm * 0.996, nn, 0.1), saw(fm * 1.004, nn, 0.6)])
-    tone = tvf(tone, np.minimum(fm * 3, 6000), "lp", q=1.1, block=64)
-    amp = np.where(tt < pk, db(-30 * (1 - (tt / pk) ** 2)), db(-20 * ((tt - pk) / (nn / SR - pk))))
-    wid = np.where(tt < pk, 0.3 + 1.3 * tt / pk, 1.6)
-    y = (0.9 * w + 0.35 * tone) * amp
-    m_ = 0.5 * (y[0] + y[1]); s_ = 0.5 * (y[0] - y[1]) * wid
-    y = hp(np.stack([m_ + s_, m_ - s_]), 120, 2)
-    fx(tw, y, "warp", hall=-10, r=0.01)
-    mx.log("warp_peak", tp, "sfx", "peak")
-
-    rng = rng_for("decode")
-    seg = td + (C["logo_lock"] - td) - 0.03
-    dec_n = ns(seg - td)
-    dec = np.zeros((2, dec_n))
-    times = np.concatenate([[0.0], np.sort(rng.uniform(0.04, seg - td - 0.06, 15))])
-    for i, ct in enumerate(times):
-        cl = rng.uniform(0.02, 0.06)
-        m = ns(cl)
+    doppler = 2 ** ((-0.6 * (1 / (1 + np.exp(-(t - 0.8 * k) / (0.15 * k))))) / 12)
+    for b0, bl in ((0.0, 0.42 * k), (0.55 * k, 1.05 * k)):
+        i0 = ns(b0)
+        m = min(ns(bl), n - i0)
         tt = tv(m)
-        f0, f1 = rng.uniform(600, 3200), rng.uniform(600, 3200)
-        ch = sine(f0 * (f1 / f0) ** (tt / cl), m) * env_ar(m, 0.002, cl * 1.5)
-        ch = crush(ch, int(rng.integers(3, 10)), int(rng.integers(4, 7)))
-        ch = lp(ch, 8500, 2) * (1.0 if i == 0 else rng.uniform(0.4, 0.9))
-        i0 = ns(ct)
-        e = min(i0 + m, dec_n)
-        dec[:, i0:e] += pan_mono(ch[: e - i0], 0.0 if i == 0 else rng.uniform(-0.8, 0.8))
-    for _ in range(110):
-        gt = rng.uniform(0, seg - td - 0.02) ** 0.8 * (seg - td - 0.02) ** 0.2
-        m = ns(rng.uniform(0.005, 0.014))
-        f = rng.uniform(4000, 9000)
-        gr = np.sin(TWO_PI * f * tv(m)) * np.hanning(m) * rng.uniform(0.05, 0.22)
-        i0 = ns(gt)
-        e = min(i0 + m, dec_n)
-        dec[:, i0:e] += pan_mono(gr[: e - i0], rng.uniform(-1, 1))
-    fx(td, hp(dec, 150, 2), "decode", room=-8, hall=-14, r=0.004)
-    mx.log("decode", td, "sfx")
+        scoop = 2 ** ((-1.0 * np.exp(-tt / 0.035)) / 12)
+        vib = 1 + 0.004 * np.sin(TWO_PI * 5.6 * tt)
+        amp = env_adsr(m, 0.006, 0.08, 0.75, 0.06 * k, m / SR - 0.07 * k)
+        chuff = bp(rng.standard_normal(m), 900, 4000, 1) * env_ar(m, 0.002, 0.04) * 0.6
+        tone_ = np.zeros(m)
+        for note, g in (("D5", 1.0), ("F5", 0.85)):
+            f = float(mtof(nm(note))) * scoop * vib * doppler[i0:i0 + m]
+            ph = np.cumsum(f) / SR
+            tone_ += g * (np.sin(TWO_PI * ph) + 0.22 * np.sin(2 * TWO_PI * ph) + 0.06 * np.sin(3 * TWO_PI * ph))
+            tone_ += g * tvf(rng.standard_normal(m), f, "bp", q=9, block=64) * 0.9
+        y[i0:i0 + m] += tone_ * amp + chuff
+    a = (np.linspace(0.75, -0.75, n) + 1) * np.pi / 4
+    return hp(np.stack([np.cos(a) * y, np.sin(a) * y]), 150, 2)
 
-    # ------------------------------------------------ 16 LOGO LOCK
-    tl = C["logo_lock"]
-    rng = rng_for("braam1")
-    dur = 5.5
-    tt = tv(ns(dur))
-    fc = 250 + 350 * np.exp(-tt / 3) + 2300 * (1 - np.exp(-tt / 0.02)) * np.exp(-tt / 0.6)
-    b = brass([38, 45, 50, 53, 57], dur, rng, fc)
-    b *= (1 + 0.35 * np.exp(-tt / 0.15)) * env_adsr(len(tt), 0.005, 2.5, 0.35, 1.6, dur - 1.7)
-    mu(tl, hp(b, 35, 2), "braam", hall=-9)
-    mu(tl, pan_mono(sub_boom(36.7, 3.2, 2.4), 0), "boom")
-    mu(tl, bright_transient(rng), "hit_transient", hall=-8)
-    mu(tl, crash(rng_for("crash_logo")), "hit_crash", hall=-10)
-    mx.log("logo_lock", tl, "music")
-    # airy pad 16-20
-    for k_, ch in enumerate(["Dm", "Bb"]):
-        t0 = tl + k_ * BAR
-        rng = rng_for("airpad", t0)
-        dur = BAR + 1.6
-        nn = ns(dur)
-        tt = tv(nn)
-        p = supersaw(CHORDS[ch]["pad"], dur, rng, voices=7, detune=16, cutoff=2200)
-        env = env_adsr(nn, 0.6 if k_ == 0 else 0.35, 1.0, 1.0, 1.0, BAR + 0.1)
-        mu(t0, width(p * env, 1.6), "air_pad", hall=-4)
-        nz = bp(rng.standard_normal((2, nn)), 5000, 10000, 2) * env * (1 + 0.3 * np.sin(TWO_PI * 0.4 * tt))
-        mu(t0, nz, "air", hall=-6)
 
-    # ------------------------------------------------ 20-24 MEET OMA
-    to = C["meet_oma"]
-    for (b_, note, ln) in OMA_MOTIF + OMA_ANSWER:
-        tn = to + b_ * BEAT
-        rng = rng_for("oma", tn)
-        f = float(mtof(nm(note)))
-        mu(tn, pluck(f, rng, t60=0.8 + 0.25 * ln), "oma_pluck", pan=0.15 * np.sin(b_), delay=-9, hall=-14)
-        mx.log("oma_motif_note", tn, "music", "hit", note)
-    for k_, ch in enumerate(["F", "C"]):
-        t0 = to + k_ * BAR
-        rng = rng_for("omapad", t0)
-        nn = ns(BAR + 0.8)
-        p = supersaw(CHORDS[ch]["pad"], BAR + 0.8, rng, voices=5, detune=9, cutoff=1300)
-        mu(t0, p * env_adsr(nn, 0.25, 1.0, 1.0, 0.6, BAR), "oma_pad", hall=-8)
-        mu(t0 + BEAT, sub_note(bass_freq(CHORDS[ch]["root"]), BAR - BEAT - 0.03), "oma_sub")
-    fx(C["robot_chirp"], robot_chirp(rng_for("chirp")), "chirp", pan=0.2, delay=-12, room=-10)
-    mx.log("robot_chirp", C["robot_chirp"], "sfx")
-    k = 0
-    while to + k * (BEAT / 2) < C["fill"] - 1e-6:
-        tc = to + k * (BEAT / 2)
-        rng = rng_for("lclick", tc)
-        nn = ns(0.05)
-        tt = tv(nn)
-        y = (np.sin(TWO_PI * 950 * tt) + 0.5 * np.sin(TWO_PI * 2210 * tt)) * env_ar(nn, 0.002, 0.03)
-        y += hp(rng.standard_normal(nn), 6000, 2) * env_ar(nn, 0.002, 0.008) * 0.4
-        mu(tc, y, LV["light_clicks"] + (0 if k % 2 else -5), pan=0.4 * (1 if k % 4 < 2 else -1), room=-6)
-        k += 1
-    # fill into the drop
-    tf = C["fill"]
-    tdrop = C["drop"]
-    hits = [tf + i * SIXTEENTH for i in range(4)] + [tf + BEAT + i * SIXTEENTH / 2 for i in range(7)]
-    for i, th in enumerate(hits):
-        v = 0.35 + 0.65 * (i / len(hits))
-        mu(th, snare(rng_for("fill_sn", th), v), "fill", pan=0.1, room=-8)
-    for i, (th, f) in enumerate(((tf + 2 * BEAT - SIXTEENTH * 0, 110.0), (tf + 2.5 * BEAT, 82.4), (tf + 3 * BEAT, 65.4), (tf + 3.5 * BEAT, 55.0))):
-        if th < tdrop - 0.02:
-            mu(th, tom(f, rng_for("fill_tom", th)), LV["fill"] + 2, pan=0.4 - 0.27 * i, room=-8)
-    rng = rng_for("fill_riser")
-    r = riser(tdrop - 0.05 - (tf - BAR / 2), rng, 50, 74, 400, 9000, curve=2.2)
-    mu(tf - BAR / 2, r, LV["riser"] - 4, hall=-14, r=0.004)
+def firework_pop(rng, crackle=0.6, dur=1.2):
+    n = ns(dur)
+    t = tv(n)
+    pop = bp(rng.standard_normal(n), 500, 2600, 1) * env_ar(n, 0.002, 0.035)
+    thump = sine(140 * (1 + np.exp(-t / 0.01)), n) * env_ar(n, 0.002, 0.10)
+    y = pan_mono(0.9 * pop + 0.7 * thump, rng.uniform(-0.4, 0.4))
+    for _ in range(int(40 * crackle)):
+        st = rng.uniform(0.12, 0.95) ** 1.3
+        i0 = ns(st * dur / 1.2)
+        m = ns(0.004)
+        if i0 + m >= n:
+            continue
+        grain = hp(rng.standard_normal(m), 2500, 1) * np.hanning(m) * rng.uniform(0.15, 0.5) * (1 - st)
+        y[:, i0:i0 + m] += pan_mono(grain, rng.uniform(-0.9, 0.9))
+    return y
 
-    # ------------------------------------------------ GROOVE helpers
-    kicks = []
 
-    def groove_bar(t0, sect, bus_melo="m_duck"):
-        ch = chord_at(t0 + 0.01)
-        cd = CHORDS[ch]
-        rngb = rng_for("bar", t0, sect)
-        full = sect in ("learn", "play", "themes", "collapse")
-        if full:
-            for bt in range(4):
-                tk = t0 + bt * BEAT
-                kicks.append(tk)
-                mu(tk, kick(rng_for("kick", tk)), "kick")
-        # sub bass (ducked)
-        mu(t0, sub_note(bass_freq(cd["root"]), BAR - 0.03), "sub", bus="m_duck")
-        # hats
-        for s in range(16):
-            ts = t0 + s * SIXTEENTH
-            if sect == "learn":
-                if s % 4 == 0:
-                    continue
-                lvl = LV["hat"] + (0 if s % 4 == 2 else -9)
-            elif sect == "collect":
-                if s % 4 != 2:
-                    continue
-                lvl = LV["hat"] - 2
-            elif sect in ("play", "themes", "collapse"):
-                lvl = LV["hat"] + (0 if s % 4 == 2 else -7 if s % 2 else -4)
-            else:
-                continue
-            open_ = sect in ("themes", "collapse") and s % 4 == 2
-            mu(ts, hat(rng_for("hat", ts), open_), lvl - (5 if open_ else 0), pan=0.25, room=-14)
-        # backbeat
-        if sect in ("play", "themes", "collapse"):
-            for bt in (1, 3):
-                tc = t0 + bt * BEAT
-                mu(tc, clap(rng_for("clap", tc)), "clap", pan=-0.05, room=-6, hall=-16)
-        # pad
-        pad_lvl = {"learn": LV["pad"], "play": LV["pad"] + 1, "collect": LV["pad"] + 2,
-                   "themes": LV["pad"] + 3, "collapse": LV["pad"] + 3}[sect]
-        nn = ns(BAR + 0.5)
-        p = supersaw(cd["pad"], BAR + 0.5, rngb, voices=7, detune=15,
-                     cutoff=2600 if sect in ("themes", "collapse") else 1900)
-        mu(t0, width(p * env_adsr(nn, 0.02, 1.0, 1.0, 0.35, BAR), 1.4), pad_lvl, bus=bus_melo, hall=-10)
-        # arp
-        cut = {"learn": 1500, "play": 2800, "collect": 2600, "themes": 3600, "collapse": 3600}[sect]
-        for s in range(16):
-            ts = t0 + s * SIXTEENTH
-            m = cd["arp"][ARP_PATTERN[s]] + (12 if sect == "themes" and s % 8 == 7 else 0)
-            y = arp_note(float(mtof(m)), SIXTEENTH * 0.8, cut * (1.0 if s % 4 == 0 else 0.75), rng_for("arp", ts))
-            lv = LV["arp"] + (1 if s % 4 == 0 else -1) + (2 if sect in ("play", "themes", "collapse") else 0)
-            mu(ts, y, lv, pan=0.3 * np.sin(s * 0.9), bus=bus_melo, delay=-7, hall=-16)
-        # offbeat mid-bass
-        if sect in ("play", "themes", "collapse"):
-            fb = bass_freq(cd["root"]) * 2
-            for bt in range(4):
-                tm = t0 + bt * BEAT + BEAT / 2
-                mu(tm, midbass(fb, SIXTEENTH * 1.3, rng_for("mb", tm)), "midbass")
-        # lead
-        if sect in ("play", "themes") and ch in LEAD:
-            for (bb, note, ln) in LEAD[ch]:
-                tn = t0 + bb * BEAT
-                f = float(mtof(nm(note) + (12 if sect == "themes" else 0)))
-                mu(tn, lead_note(f, ln * BEAT - 0.04, rng_for("lead", tn), 2400 if sect == "play" else 3000),
-                   "lead", pan=-0.15, delay=-6, hall=-12)
-
-    # ------------------------------------------------ 24-36 LEARN
-    tdrop = C["drop"]
-    for i in range(int(round((C["play"] - tdrop) / BAR))):
-        groove_bar(tdrop + i * BAR, "learn")
-    mu(tdrop, crash(rng_for("crash_drop")), "crash", hall=-12)
-    mx.log("drop", tdrop, "music")
-    sparkle_chords = {"Dm": ["F5", "A5", "C6"], "Bb": ["F5", "Bb5", "D6"], "F": ["A5", "C6", "F6"], "C": ["G5", "C6", "E6"]}
-    for ts in C["sparkles"]:
-        notes = sparkle_chords.get(chord_at(ts), ["F5", "A5", "C6"])
-        rng = rng_for("sparkle", ts)
-        y = np.zeros(ns(1.6))
-        for i, nt in enumerate(notes):
-            c = chime(float(mtof(nm(nt))), 0.9, 0.8, rng)
-            i0 = ns(i * 0.06)
-            y[i0:i0 + len(c)] += c[: len(y) - i0] * (0.8 + 0.1 * i)
-        nn = len(y)
-        y += hp(rng.standard_normal(nn), 8000, 2) * env_ar(nn, 0.002, 0.25) * 0.2
-        fx(ts, y, "sparkle", pan=0.2, delay=-8, hall=-12)
-        mx.log("sparkle", ts, "sfx")
-    for tcard in C["cards_learn"]:
-        rng = rng_for("swoosh", tcard)
-        d = 0.6
-        cr = crash(rng, dur=d, t60=d * 0.9)[:, ::-1]
-        cr = hp(cr, 900, 2)
-        fx(tcard - d, cr, "swoosh", hall=-14, a=0.01, r=0.002)
-        mx.log("card_swoosh", tcard, "sfx", "end")
-    for i, tcmb in enumerate(C["combos"]):
-        rng = rng_for("combo", tcmb)
-        base = [nm("G5"), nm("C6"), nm("E6")] if i == 0 else [nm("C6"), nm("E6"), nm("G6")]
-        nn = ns(0.7)
-        tt = tv(nn)
-        st = np.zeros(nn)
-        for m in base:
-            st += saw(float(mtof(m - 12)), nn, rng.random())
-        st = tvf(st / 3, 600 + 4000 * np.exp(-tt / 0.06), "lp", q=1.0, block=32) * env_ar(nn, 0.002, 0.35)
-        blip = sine(float(mtof(base[0])) * 2 ** (np.minimum(tt / 0.07, 1.0)), nn) * env_ar(nn, 0.002, 0.12)
-        ch = sum(chime(float(mtof(m)), 0.6, 0.7, rng)[:nn] for m in base) / 2
-        y = hp(0.6 * st + 0.35 * blip + 0.5 * ch, 150, 2)
-        fx(tcmb, y, LV["combo"] + 2.5 * i, pan=0.1, delay=-9, hall=-12)
-        mx.log("combo", tcmb, "sfx")
-    tlu = C["level_up"]
-    rng = rng_for("levelup")
-    dur = 2.4
-    tt = tv(ns(dur))
-    fc = 400 + 2600 * (1 - np.exp(-tt / 0.5))
-    bsw = brass([nm("Bb3"), nm("D4"), nm("F4"), nm("Bb4")], dur, rng, fc, scoop=-20, drive=1.6, spread=0.8)
-    bsw *= env_adsr(len(tt), 0.08, 2.0, 0.7, 0.6, dur - 0.7)
-    mu(tlu, hp(bsw, 120, 2), "levelup_brass", hall=-8, bus="m_duck")
-    mu(tlu, crash(rng_for("crash_lu")), "crash", hall=-12)
-    y = np.zeros(ns(2.0))
-    for i, nt in enumerate(["Bb5", "D6", "F6", "Bb6"]):
-        c = chime(float(mtof(nm(nt))), 1.3, 0.8, rng)
-        i0 = ns(i * 0.05)
-        y[i0:i0 + len(c)] += c[: len(y) - i0]
-    fx(tlu, y, "levelup_chime", delay=-8, hall=-10)
-    mx.log("level_up", tlu, "sfx")
-    tlc = C["lesson_complete"]
-    mu(tlc, crash(rng_for("crash_lc"), dur=3.0), LV["crash"] + 1, hall=-10)
-    fx(tlc, firework_pop(rng_for("fw", tlc), 0.9), "pop", hall=-10)
-    mx.log("lesson_complete", tlc, "sfx")
-    rng = rng_for("fireworks")
-    span = C["fireworks_end"] - tlc
-    for i, frac in enumerate(sorted(rng.uniform(0.15, 0.85, 4))):
-        tpp = tlc + frac * span
-        fx(tpp, firework_pop(rng_for("fw", tpp), 0.6), LV["pop"] - 4 - 2 * i, hall=-10)
-
-    # ------------------------------------------------ 36-48 PLAY
-    tpl = C["play"]
-    for i in range(int(round((C["collect"] - tpl) / BAR))):
-        groove_bar(tpl + i * BAR, "play")
-    mu(tpl, crash(rng_for("crash_play")), "crash", hall=-12)
-    for tg in C["game_switches"]:
-        rng = rng_for("game", tg)
-        h = msum((0.8, tom(98.0, rng)), (0.45, bright_transient(rng)))
-        fx(tg, h, "game_hit", room=-6)
-        fx(tg + 0.015, glitch_swish(rng), "glitch", room=-10)
-        mx.log("game_switch", tg, "sfx")
-    fx(C["egg_sl"], train_whistle(rng_for("sl")), "whistle", hall=-9)
-    mx.log("egg_sl", C["egg_sl"], "sfx")
-    rng = rng_for("matrix")
-    tm = C["egg_matrix"]
-    nn = ns(1.6)
+def rain_shimmer(rng, dur):
+    """Digital rain: falling D-minor-pentatonic droplets over gated high noise."""
+    nn = ns(dur)
     rain = np.zeros((2, nn))
     pent_hi = [86, 89, 91, 93, 96, 98]
-    times = np.concatenate([[0.0], np.sort(rng.uniform(0.02, 1.0, 34) ** 1.4)])
+    times = np.concatenate([[0.0], np.sort(rng.uniform(0.02, 1.0, 34) ** 1.4)]) * dur * 0.62
     for i, gt in enumerate(times):
-        m = pent_hi[int(np.clip(5 - gt * 5 + rng.uniform(-1, 1), 0, 5))] - 12 * (gt > 0.6)
+        u = gt / dur
+        m = pent_hi[int(np.clip(5 - u * 8 + rng.uniform(-1, 1), 0, 5))] - 12 * (u > 0.38)
         c = chime(float(mtof(m)), 0.16, 0.5, rng) * (1.0 if i == 0 else rng.uniform(0.3, 0.7))
         i0 = ns(gt)
         e = min(i0 + len(c), nn)
         rain[:, i0:e] += pan_mono(c[: e - i0], 0.0 if i == 0 else rng.uniform(-0.9, 0.9))
     sh = bp(rng.standard_normal((2, nn)), 7000, 11000, 2)
-    gates = (rng.random((2, nn // ns(0.008) + 1)) < 0.35).repeat(ns(0.008), axis=1)[:, :nn]
+    g = ns(0.008)
+    gates = (rng.random((2, nn // g + 1)) < 0.35).repeat(g, axis=1)[:, :nn]
     gates = signal.lfilter([0.05], [1, -0.95], gates.astype(float), axis=-1)
-    rain += 0.5 * sh * gates * env_ar(nn, 0.002, 1.2)
-    fx(tm, rain, "rain", delay=-8, hall=-9)
-    mx.log("egg_matrix", tm, "sfx")
-    for i, tpp in enumerate(C["egg_pops"]):
-        fx(tpp, firework_pop(rng_for("egg_pop", tpp), 0.8), LV["pop"] - 2 * i, hall=-10)
-        mx.log("egg_pop", tpp, "sfx")
+    return rain + 0.5 * sh * gates * env_ar(nn, 0.002, dur * 0.75)
 
-    # ------------------------------------------------ 48-52 COLLECT (breakdown)
-    tcol = C["collect"]
-    for i in range(int(round((C["themes"] - tcol) / BAR))):
-        groove_bar(tcol + i * BAR, "collect", bus_melo="m_bd")
-    unlock_sets = [["D6", "F6", "A6"], ["F6", "A6", "C7"], ["A6", "C7", "D7"]]
-    for i, tu in enumerate(C["unlocks"]):
-        rng = rng_for("unlock", tu)
-        y = np.zeros(ns(1.4))
-        for j, nt in enumerate(unlock_sets[i % 3]):
-            c = chime(float(mtof(nm(nt) - 12)), 0.8, 0.85, rng)
-            i0 = ns(j * 0.045)
-            y[i0:i0 + len(c)] += c[: len(y) - i0] * (0.85 + 0.08 * j)
-        nn = len(y)
-        y += bp(rng.standard_normal(nn), 2000, 6000, 1) * env_ar(nn, 0.002, 0.01) * 0.3
-        fx(tu, y, LV["unlock"] + i, pan=0.15 * (i - 1), delay=-8, hall=-12)
-        mx.log("unlock", tu, "sfx")
-    rng = rng_for("bd_riser")
-    tth = C["themes"]
-    r = riser(tth - 0.04 - (tth - BAR), rng, 50, 74, 300, 9000, curve=2.0)
-    mu(tth - BAR, r, "bd_riser", hall=-12, r=0.004)
-    for i in range(8):
-        th = tth - BEAT * 2 + i * SIXTEENTH
-        if th < tth - 0.03:
-            mu(th, snare(rng_for("bd_sn", th), 0.3 + 0.7 * i / 8), LV["fill"] - 2, room=-8)
 
-    # ------------------------------------------------ 52-62 YOUR OMARCHY
-    twall = C["wall"]
-    for i in range(int(round((twall - tth) / BAR))):
-        groove_bar(tth + i * BAR, "themes")
-    mu(tth, crash(rng_for("crash_themes")), "crash", hall=-12)
-    mx.log("themes_downbeat", tth, "music")
-    # wall bar: kick + hats + pad + riser
-    t0 = twall
-    cd = CHORDS[chord_at(t0 + 0.01)]
-    for bt in range(4):
-        tk = t0 + bt * BEAT
-        kicks.append(tk)
-        mu(tk, kick(rng_for("kick", tk)), LV["kick"] - 1 - bt * 0.5)
-    mu(t0, sub_note(bass_freq(cd["root"]), BAR - 0.03), "sub", bus="m_duck")
-    nn = ns(BAR + 0.3)
-    p = supersaw(cd["pad"], BAR + 0.3, rng_for("wallpad"), voices=7, detune=16,
-                 cutoff=np.linspace(1500, 6000, nn))
-    mu(t0, width(p * env_adsr(nn, 0.02, 1.0, 1.0, 0.2, BAR), 1.5), LV["pad"] + 4, bus="m_duck", hall=-10)
-    rng = rng_for("big_riser")
-    tcol2 = C["collapse"]
-    r = riser(tcol2 - twall, rng, 50, 86, 300, 10000, curve=1.6)
-    mu(twall, r, "big_riser", hall=-10, r=0.003)
-    for i in range(24):
-        th = twall + (i * SIXTEENTH if i < 8 else BAR / 2 + (i - 8) * SIXTEENTH / 2)
-        if th < tcol2 - 0.02:
-            mu(th, snare(rng_for("wall_sn", th), 0.3 + 0.7 * i / 24), LV["fill"] - 1, pan=0.1, room=-8)
-    # theme ticks (sfx): every beat, half beat, 16th
-    tick_times = []
-    for (a_, b_, step, t60, stab) in ((tth, C["themes_half"], BEAT, 0.09, True),
-                                      (C["themes_half"], C["themes_16th"], BEAT / 2, 0.07, True),
-                                      (C["themes_16th"], twall, SIXTEENTH, 0.05, False)):
-        k = 0
-        while a_ + k * step < b_ - 1e-6:
-            tick_times.append((a_ + k * step, t60, stab))
+def rocket(rng, dur, m0):
+    """A firework rocket: launch fizz, then a rising whistle with a noise trail."""
+    n = ns(dur)
+    u = tv(n) / dur
+    f = mtof(m0 + 26 * u ** 0.7)
+    ph = np.cumsum(f) / SR
+    wh = (np.sin(TWO_PI * ph) + 0.2 * np.sin(2 * TWO_PI * ph)) * (0.3 + 0.7 * u)
+    trail = tvf(rng.standard_normal(n), f * 2.0, "bp", q=3.0, block=64) * 0.8
+    fizz = hp(rng.standard_normal(n), 3000, 2) * env_ar(n, 0.002, 0.035) * 0.9
+    return hp((wh + trail) * env_adsr(n, 0.004, 0.2, 0.8, 0.03, dur - 0.05) * 0.7 + fizz, 400, 2)
+
+
+def edge_sweep(rng, dur=0.33):
+    """The success sweep along the answer box's bottom border: a short rising band of
+    noise, left to right."""
+    n = ns(dur)
+    u = tv(n) / dur
+    y = tvf(rng.standard_normal(n), 1800 * (9000 / 1800) ** u, "bp", q=2.5, block=32) * np.sin(np.pi * u) ** 0.7
+    a = (np.linspace(-0.8, 0.8, n) + 1) * np.pi / 4
+    return np.stack([np.cos(a) * y, np.sin(a) * y])
+
+
+# =====================================================================
+# CHIP VOICE: a port of omalearn's own SFX synth (internal/sound/synth.go, sfx.go)
+# =====================================================================
+P25, P50, P12, TRI, NOI, SIN = "pulse25", "pulse50", "pulse12", "triangle", "noise", "sine"
+_DUTY = {P25: 0.25, P50: 0.50, P12: 0.125}
+_LFSR = None
+
+
+def _lfsr_seq():
+    """One period of the app's 15-bit LFSR (taps 0 and 1), as +1/-1."""
+    global _LFSR
+    if _LFSR is None:
+        reg = 0x4B2D
+        out = np.empty(32767)
+        for i in range(32767):
+            bit = (reg ^ (reg >> 1)) & 1
+            reg = (reg >> 1) | (bit << 14)
+            out[i] = 1.0 if reg & 1 else -1.0
+        _LFSR = out
+    return _LFSR
+
+
+def tone(wave, delay, dur, note, amp, pan=0.0, decay=0.0, end=None, attack=0.003, vib=None):
+    """The app's toneSpec. `note`/`end` are MIDI notes (Hz of the LFSR clock for noise);
+    `vib` is (rate Hz, depth in semitones, delay s)."""
+    return dict(wave=wave, delay=delay, dur=dur, note=note, end=end, amp=amp, pan=pan,
+                decay=decay, attack=attack, vib=vib)
+
+
+def chip_tone(sp, shift=0.0):
+    n = ns(sp["dur"])
+    t = tv(n)
+    noise = sp["wave"] == NOI
+    f0 = float(sp["note"]) if noise else float(mtof(sp["note"] + shift))
+    freq = np.full(n, f0)
+    if sp["end"] is not None:
+        f1 = float(sp["end"]) if noise else float(mtof(sp["end"] + shift))
+        freq = f0 * (f1 / f0) ** (t / sp["dur"])
+    if sp["vib"]:
+        hz, depth, vdel = sp["vib"]
+        vt = np.maximum(t - vdel, 0.0)
+        freq = freq * 2 ** (np.sin(TWO_PI * hz * vt) * depth * np.minimum(vt / 0.12, 1.0) / 12)
+    env = np.minimum(t / sp["attack"], 1.0)            # linear de-click attack
+    if sp["decay"] > 0:
+        env = env * np.exp(-sp["decay"] * t)
+    env = env * np.minimum((sp["dur"] - t) / min(0.015, sp["dur"] * 0.25), 1.0)
+    w = sp["wave"]
+    if w in _DUTY:                                     # PolyBLEP pulse, high for `duty` of the cycle
+        p, dt = phase_of(freq, n)
+        p1 = p % 1.0
+        p2 = (p + 1.0 - _DUTY[w]) % 1.0
+        raw = (2 * p2 - 1 - _blep(p2, dt)) - (2 * p1 - 1 - _blep(p1, dt))
+    elif w == TRI:                                     # 16-step triangle; 4x oversampled so the steps stay band-limited
+        p = (np.cumsum(np.repeat(freq, 4)) / (4 * SR)) % 1.0
+        v = np.where(p < 0.5, 4 * p - 1, 3 - 4 * p)
+        raw = signal.resample_poly(np.round(v * 7.5) / 7.5, 1, 4)[:n]
+    elif w == NOI:                                     # LFSR clocked at `freq` Hz
+        steps = np.floor(np.cumsum(freq) / SR).astype(int)
+        raw = np.where(steps > 0, _lfsr_seq()[(steps - 1) % 32767], 1.0)
+    else:
+        raw = np.sin(TWO_PI * np.cumsum(freq) / SR)
+    return raw * env * sp["amp"]
+
+
+def chip(specs, shift=0.0):
+    """Render a cue (a list of tones) through the app's 11.5 kHz one-pole output filter.
+    Stereo, peak 1. `shift` transposes every pitched tone by that many semitones."""
+    n = max(ns(s["delay"] + s["dur"]) for s in specs) + ns(0.012)
+    out = np.zeros((2, n))
+    for s in specs:
+        y = chip_tone(s, shift)
+        i0 = ns(s["delay"])
+        out[:, i0:i0 + len(y)] += pan_mono(y, s["pan"])
+    out = hp(lp(out, 11500, 1), 100, 2)
+    return out / (np.max(np.abs(out)) + 1e-12)
+
+
+def mono(st):
+    """A centred stereo buffer back to mono at the same level (to pan it again)."""
+    return (st[0] + st[1]) / np.sqrt(2.0)
+
+
+def _chip_table():
+    T = tone
+    c = {}
+    c["tick"] = [T(TRI, 0, .022, 76, .14, decay=65, end=79, attack=.002)]
+    c["open"] = [T(P25, 0, .048, 72, .22, -.1, 22), T(P25, .036, .085, 79, .24, .1, 18)]
+    c["toggle"] = [T(P25, 0, .040, 69, .20, 0, 25), T(P25, .034, .075, 76, .22, 0, 20)]
+    c["correct"] = [
+        T(P25, 0, .070, 72, .26, -.15, 14), T(P25, .055, .075, 76, .28, .15, 13),
+        T(P25, .110, .160, 79, .30, -.05, 10), T(P50, .110, .160, 84, .16, .18, 11),
+        T(TRI, 0, .180, 60, .20, 0, 9)]
+    c["correct_combo"] = c["correct"] + [T(P12, .165, .180, 84, .20, .25, 11, vib=(7, .18, .04))]
+    c["wrong"] = [
+        T(P25, 0, .100, 52, .26, -.1, 10, end=50), T(P25, .095, .170, 48, .28, .1, 9, end=45),
+        T(TRI, .095, .170, 36, .22, 0, 10)]
+    c["hint"] = [T(P50, 0, .070, 69, .20, -.12, 16), T(P50, .060, .080, 74, .20, 0, 14), T(P50, .120, .140, 76, .22, .14, 12)]
+    c["complete"] = [   # the 3-voice victory fanfare
+        T(P25, .00, .10, 72, .28, -.12, 9), T(P25, .11, .10, 76, .28, -.12, 9), T(P25, .22, .10, 79, .29, -.12, 9),
+        T(P25, .33, .20, 84, .31, -.10, 6), T(P25, .55, .12, 79, .27, -.10, 8),
+        T(P25, .68, .62, 84, .32, -.08, 2.5, vib=(6.2, .22, .14)),
+        T(P50, .33, .20, 76, .18, .20, 6), T(P50, .55, .12, 74, .17, .20, 8),
+        T(P50, .68, .62, 79, .20, .22, 2.8, vib=(6.2, .15, .16)),
+        T(P12, .72, .12, 88, .13, .30, 14), T(P12, .80, .12, 91, .13, -.30, 14), T(P12, .88, .32, 96, .14, .25, 7),
+        T(TRI, .00, .32, 48, .28, 0, 4), T(TRI, .33, .20, 53, .28, 0, 5), T(TRI, .55, .12, 55, .28, 0, 6),
+        T(TRI, .68, .60, 48, .30, 0, 2.8),
+        T(NOI, .68, .08, 7200, .12, 0, 30, end=2400)]
+    c["arcade_start"] = [
+        T(P25, .00, .06, 72, .26, -.15, 16), T(P25, .05, .06, 76, .27, 0, 16), T(P25, .10, .06, 79, .28, .15, 16),
+        T(P25, .15, .22, 84, .30, 0, 8), T(TRI, .15, .22, 60, .24, 0, 8)]
+    c["arcade_hit"] = [T(P25, 0, .055, 76, .24, -.1, 20, end=83), T(P12, .04, .095, 88, .18, .15, 16)]
+    c["intro_boot"] = [T(P50, 0, .095, 72, .22, 0, 14), T(P25, .085, .120, 79, .24, 0, 12)]
+    c["intro_tick"] = [T(P12, 0, .024, 81, .11, -.12, 65, end=76, attack=.002), T(NOI, 0, .014, 9500, .04, 0, 95, attack=.001)]
+    c["intro_glitch"] = [
+        T(NOI, 0, .14, 11000, .14, 0, 12, end=2600), T(P12, .02, .05, 84, .18, -.3, 24, end=60),
+        T(P12, .07, .06, 62, .18, .3, 22, end=86)]
+    arp = [60, 64, 67, 72, 74, 76, 79, 83, 84, 86, 88, 91]
+    c["intro_warp"] = [    # the engine hum, the whoosh and the accelerating pips (flash apart, below)
+        T(TRI, 0, 1.28, 36, .26, 0, .3, end=67, attack=.08),
+        T(NOI, .10, 1.18, 1800, .10, 0, .4, end=14000, attack=.35)]
+    for i, m in enumerate(arp):
+        u = i / len(arp)
+        c["intro_warp"].append(T(P12, .12 + 1.05 * u ** .85, .09, m, .11 + .07 * u, -.35 + .70 * (i % 2), 18))
+    c["intro_flash"] = [T(P25, 0, .18, 84, .24, 0, 12, end=91), T(NOI, 0, .14, 14000, .13, 0, 18, end=3200)]
+    dec = [72, 76, 79, 83, 86, 84, 79, 88, 91]
+    c["intro_decode"] = [T(P50, i * .095, .11, m, .15, -.35 + .70 * i / (len(dec) - 1), 15) for i, m in enumerate(dec)]
+    c["intro_reveal"] = [
+        T(P25, .00, .14, 72, .25, -.22, 9), T(P25, .07, .14, 79, .26, -.08, 9), T(P25, .14, .16, 83, .27, .08, 8),
+        T(P25, .21, .20, 86, .28, .22, 6), T(P25, .30, .90, 84, .29, 0, 2.2, vib=(5.8, .20, .18)),
+        T(P50, .30, .90, 76, .17, -.28, 2.4), T(P50, .30, .90, 79, .17, .28, 2.4), T(P12, .36, .55, 91, .12, .32, 4.0),
+        T(TRI, .00, .28, 48, .24, 0, 4.0), T(TRI, .30, .90, 48, .30, 0, 2.2)]
+    c["intro_type"] = [T(TRI, 0, .018, 79, .10, .08, 80, end=74, attack=.001)]
+    return c
+
+
+CHIP = _chip_table()
+
+_IR = {}
+
+
+def ir(name):
+    """The two reverbs, built once per process."""
+    if name not in _IR:
+        if name == "hall":
+            _IR[name] = fdn_ir(4.8, rt60_dc=3.0, rt60_hf=1.3, predelay=0.024, dmin_ms=31, dmax_ms=97, key="hall")
+        else:
+            _IR[name] = fdn_ir(1.6, rt60_dc=0.85, rt60_hf=0.45, predelay=0.008, dmin_ms=13, dmax_ms=41, key="room")[:, : ns(1.6)]
+    return _IR[name]
+
+
+# =====================================================================
+# CUES AND MIXER
+# =====================================================================
+class Cues:
+    """The cue sheet of one cut, straight from notes/cuts.json. Remembers what was read."""
+
+    def __init__(self, d):
+        self.d = d
+        self.read = set()
+
+    def __getitem__(self, k):
+        self.read.add(k)
+        return self.d[k]
+
+    def has(self, k):
+        return k in self.d
+
+
+class Mixer:
+    """Buses in two epochs: everything placed before `split` (the final hit) and everything
+    from it on. The epochs are mixed apart, so no tail of the body rings under the finale
+    and the silence before it is exact."""
+
+    def __init__(self, split):
+        self.split = split
+        self.b = {}
+        self.events = []
+
+    def bus(self, name):
+        if name not in self.b:
+            self.b[name] = np.zeros((2, L))
+        return self.b[name]
+
+    def add(self, name, t, sig, lvl=0.0, pan=0.0, sends=None, a=0.002, r=0.002):
+        if t < -1e-9:
+            raise ValueError(f"{name}: event before 0 ({t:.4f} s)")
+        ep = "post/" if t >= self.split - 1e-9 else "pre/"
+        sig = np.asarray(sig, float)
+        st = edge(pan_mono(sig, pan) if sig.ndim == 1 else sig, a, r)
+        i0 = ns(max(t, 0.0))
+        n = min(st.shape[1], L - i0)
+        if n <= 0:
+            return
+        seg = db(lvl) * st[:, :n]
+        self.bus(ep + name)[:, i0:i0 + n] += seg
+        for sb, sl in (sends or {}).items():
+            self.bus(ep + sb)[:, i0:i0 + n] += db(sl) * seg
+
+    def log(self, cue, t, stem, kind="hit", note=""):
+        """kind: hit (a transient on the cue; measure.py audits it), start, peak, end, gate."""
+        self.events.append(dict(cue=cue, t=round(float(t), 6), stem=stem, kind=kind, note=note))
+
+
+# =====================================================================
+# SCORE: shared sections, then one arrangement per cut
+# =====================================================================
+class Score:
+    def __init__(self, name):
+        with open(CUTS_JSON, encoding="utf-8") as f:
+            cut = json.load(f)[CUTS[name]]
+        self.name = name
+        self.dur = float(cut["seconds"])
+        self.C = Cues(cut["cues"])
+        set_length(self.dur)
+        self.mx = Mixer(float(cut["cues"]["final_hit"]))
+        self.harmony = []       # (time, chord), set by the arrangement
+        self.kicks = []         # sidechain triggers
+        self.dips = []          # big hits that get a breath before them
+        self.gap = None         # (t0, t1) of near-silence
+
+    # ------------------------------------------------ plumbing
+    def _add(self, bus, pre, t, sig, lvl, pan, hall, room, delay, k):
+        sends = {}
+        if hall is not None: sends[pre + "_hall"] = hall
+        if room is not None: sends[pre + "_room"] = room
+        if delay is not None: sends[pre + "_delay"] = delay
+        self.mx.add(bus, t, sig, LV[lvl] if isinstance(lvl, str) else lvl, pan, sends, **k)
+
+    def mu(self, t, sig, lvl, pan=0.0, hall=None, room=None, delay=None, bus="m", **k):
+        self._add(bus, "m", t, sig, lvl, pan, hall, room, delay, k)
+
+    def fx(self, t, sig, lvl, pan=0.0, hall=None, room=None, delay=None, **k):
+        self._add("s", "s", t, sig, lvl, pan, hall, room, delay, k)
+
+    def log(self, cue, t, stem, kind="hit", note=""):
+        self.mx.log(cue, t, stem, kind, note)
+
+    def chord(self, t):
+        return max((h for h in self.harmony if h[0] <= t + 1e-9), key=lambda h: h[0])[1]
+
+    def shift(self, t):
+        return CHIP_SHIFT[self.chord(t)]
+
+    def spans(self, t0, t1):
+        """[t0, t1] cut at bar lines and chord changes."""
+        cuts = {round(t0, 6), round(t1, 6)}
+        k = int(np.floor(t0 / BAR)) + 1
+        while k * BAR < t1 - 1e-6:
+            cuts.add(round(k * BAR, 6))
             k += 1
-    for i, (tk_, t60, stab) in enumerate(tick_times):
-        m = D_MINOR_SCALE[i % 7] + 12 + (12 if (i // 7) % 2 and not stab else 0)
-        fx(tk_, theme_tick(m, rng_for("tick", tk_), t60, stab), LV["tick"] - (2 if not stab else 0),
-           pan=0.35 * np.sin(i * 1.7), room=-10)
-        mx.log("theme_tick", tk_, "sfx", "hit", f"midi {m}")
-    # wall of themes: 32nd-note shimmer of tiny ticks under the riser
-    k = 0
-    while twall + k * SIXTEENTH / 2 < tcol2 - 0.03:
-        tk_ = twall + k * SIXTEENTH / 2
-        m = D_MINOR_SCALE[k % 7] + 24
-        fx(tk_, theme_tick(m, rng_for("wall_tick", tk_), 0.03, False), LV["tick"] - 12 + 6 * (k / 32), pan=np.sin(k * 2.3) * 0.8)
-        k += 1
+        for th, _ in self.harmony:
+            if t0 + 1e-6 < th < t1 - 1e-6:
+                cuts.add(round(th, 6))
+        c = sorted(cuts)
+        return list(zip(c[:-1], c[1:]))
 
-    # ------------------------------------------------ 62-64 COLLAPSE (source material; tape-stop later)
-    groove_bar(tcol2, "collapse")
+    def check_coverage(self):
+        """Every cue of cuts.json must have been read and logged on its exact time."""
+        logged = {(e["cue"], e["t"]) for e in self.mx.events}
+        missing = [f"{k}@{t}" for k, v in self.C.d.items() for t in (v if isinstance(v, list) else [v])
+                   if (k, round(float(t), 6)) not in logged]
+        unread = sorted(set(self.C.d) - self.C.read)
+        if missing or unread:
+            raise SystemExit(f"{self.name}: cues never read {unread}, never placed {missing}")
 
-    # ------------------------------------------------ 64 FINAL HIT
-    tfh = C["final_hit"]
-    rng = rng_for("braam2")
-    dur = 7.0
-    tt = tv(ns(dur))
-    fc = 260 + 450 * np.exp(-tt / 3) + 2600 * (1 - np.exp(-tt / 0.02)) * np.exp(-tt / 0.7)
-    b = brass([38, 45, 50, 57, 62], dur, rng, fc, drive=2.4)
-    b *= (1 + 0.35 * np.exp(-tt / 0.15)) * env_adsr(len(tt), 0.005, 3.0, 0.3, 2.0, dur - 2.2)
-    mu(tfh, hp(b, 35, 2), "final_braam", hall=-8)
-    mu(tfh, pan_mono(sub_boom(36.7, 4.0, 2.4), 0), "boom")
-    mu(tfh, bright_transient(rng), LV["hit_transient"] + 1, hall=-8)
-    mu(tfh, crash(rng_for("crash_final"), dur=4.5, t60=3.4), LV["hit_crash"] + 1, hall=-8)
-    endc = C["end_card"]
-    dur = C["tail_end"] - tfh
-    nn = ns(dur)
-    tt = tv(nn)
-    bloom = 900 * (6000 / 900) ** np.clip(tt / 3.0, 0, 1)
-    close = np.clip((tt - (endc - tfh)) / (C["tail_end"] - endc - 0.5), 0, 1)
-    fcb = bloom * (1 - close) + 500 * close
-    p = supersaw(CHORDS["D"]["pad"] + [74, 78, 81], dur, rng, voices=7, detune=13, cutoff=fcb, q=0.6)
-    envp = env_adsr(nn, 0.006, 1.5, 0.75, 1.6, endc - tfh + 0.6) * (1 + 0.25 * np.sin(np.pi * np.clip(tt / 4, 0, 1)))
-    mu(tfh, width(p * envp, 1.5), "final_chord", hall=-4)
-    y = np.zeros(ns(3.0))
-    for i, nt in enumerate(["D6", "A6", "F#6", "D7"]):
-        c = chime(float(mtof(nm(nt))), 2.4, 0.8, rng)
-        i0 = ns(i * 0.03)
-        y[i0:i0 + len(c)] += c[: len(y) - i0]
-    mx.add("s", tfh, y, LV["final_bells"], 0.0, {"s_hall": -4, "s_delay": -10})
-    mx.log("final_hit", tfh, "music")
-    tor = C["oma_restate"]
-    for (b_, note, ln) in OMA_FINALE:
-        tn = tor + b_ * BEAT
-        rng = rng_for("omaF", tn)
-        f = float(mtof(nm(note)))
-        y = pluck(f, rng, t60=1.6 + 0.4 * ln, bright=0.7)
-        ch = chime(2 * f, 1.4, 0.6, rng)
-        m = min(len(y), len(ch))
-        y[:m] += 0.35 * ch[:m]
-        mu(tn, y, "oma_final", pan=0.5 * np.sin(1.3 * b_ + 0.5), delay=-5, hall=-6)
-        mx.log("oma_restate_note", tn, "music", "hit", note)
-    rng = rng_for("endcard")
-    nn = ns(C["tail_end"] - endc)
-    low = pan_mono(np.sin(TWO_PI * float(mtof(38)) * tv(nn)) * env_adsr(nn, 0.4, 1.0, 1.0, 1.5, 2.0), 0)
-    mu(endc, low, LV["oma_sub"] - 2)
+    # ------------------------------------------------ groove
+    def groove(self, t0, t1, sect, lead_scale=1.0):
+        """16th-step sequencer from t0 to t1, following the harmony."""
+        S = SECT[sect]
+        keep = sect == "keep"
+        for k in range(int(round(t0 / SIXTEENTH)), int(round(t1 / SIXTEENTH))):
+            ts, s = k * SIXTEENTH, k % 16
+            cd = CHORDS[self.chord(ts)]
+            if s in S["kick"]:
+                self.kicks.append(ts)
+                self.mu(ts, kick(rng_for("kick", ts)), LV["kick"] - (2 if keep else 0))
+            if s in S["clap"]:
+                self.mu(ts, clap(rng_for("clap", ts)), LV["clap"] - (3 if keep else 0), pan=-0.05, room=-6, hall=-16)
+                if not keep:
+                    self.mu(ts, snare(rng_for("snare", ts), 0.8), LV["clap"] - 3, pan=0.05, room=-8)
+            h = S["hat"]
+            if h == "off":
+                hl = None if s % 4 == 0 else (0 if s % 4 == 2 else -9)
+            elif h == "8":
+                hl = (-2 if s % 4 == 2 else -5) if s % 2 == 0 else None
+            else:
+                hl = 0 if s % 4 == 2 else (-7 if s % 2 else -4)
+            if hl is not None:
+                op = h == "open" and s % 4 == 2
+                self.mu(ts, hat(rng_for("hat", ts), op), LV["hat"] + hl - (5 if op else 0), pan=0.25, room=-14)
+            if not keep or s % 2 == 0:
+                m = cd["arp"][ARP_PATTERN[s]] + (12 if sect == "themes" and s % 8 == 7 else 0)
+                y = arp_note(float(mtof(m)), SIXTEENTH * (1.6 if keep else 0.8),
+                             S["arp"] * (1.0 if s % 4 == 0 else 0.75), rng_for("arp", ts))
+                self.mu(ts, y, LV["arp"] + S["arp_lv"] + (1 if s % 4 == 0 else -1), pan=0.3 * np.sin(s * 0.9),
+                        bus="m_duck", delay=-7, hall=-16)
+            if S["mb"] is not None and s % 4 == 2:
+                self.mu(ts, midbass(bass_freq(cd["root"]) * 2, SIXTEENTH * 1.3, rng_for("mb", ts)), LV["midbass"] + S["mb"])
+        for a, b in self.spans(t0, t1):
+            ch = self.chord(a)
+            cd = CHORDS[ch]
+            d = b - a
+            if S["sub"]:
+                self.mu(a, sub_note(bass_freq(cd["root"]), d - 0.03), "sub", bus="m_duck")
+            nn = ns(d + 0.5)
+            p = supersaw(cd["pad"], d + 0.5, rng_for("pad", a, sect), voices=7, detune=15, cutoff=S["pad"])
+            self.mu(a, width(p * env_adsr(nn, 0.02, 1.0, 1.0, 0.35, d), 1.4), LV["pad"] + S["pad_lv"],
+                    bus="m_duck", hall=-10)
+            if S["lead"] and ch in MOTIF:
+                self.lead_phrase(a, b, ch, lead_scale, S["lead"])
 
-    print(f"  arrangement rendered ({time.time() - t_start:.1f} s)")
+    def lead_phrase(self, a, b, ch, scale, bright):
+        """DHH's motif over the chord: saw lead, doubled an octave up by the app's 25 % pulse."""
+        span = 4 * BEAT * scale
+        t = a
+        while t + span <= b + 1e-6:
+            for i, (off, note) in enumerate(zip(MOTIF_RHY, MOTIF[ch])):
+                tn = t + off * BEAT * scale
+                ln = ((MOTIF_RHY[i + 1] if i < 5 else 4.0) - off) * BEAT * scale
+                self.mu(tn, lead_note(float(mtof(nm(note))), ln - 0.03, rng_for("lead", tn), bright),
+                        "lead", pan=-0.15, delay=-6, hall=-12)
+                y = chip([tone(P25, 0, ln * 0.9, nm(note) + 12, .3, decay=4, vib=(6.2, .18, .10))])
+                self.mu(tn, y, "chip_lead", delay=-8, hall=-14)
+            t += span
 
-    # =================================================================
-    # MIX
-    # =================================================================
-    b = mx.b
-    # sidechain: duck pad/sub/arp bus on every kick
-    env = np.ones(L)
-    att, rel = ns(0.004), ns(0.22)
-    shape = np.concatenate([1 - ramp(att), (1 - (1 - np.linspace(0, 1, rel)) ** 2)])
-    depth = 1 - db(-9.0)
-    for tk in kicks:
-        i0 = ns(tk) - att
-        seg = 1 - depth * (1 - shape)
-        e = min(i0 + len(seg), L)
-        env[i0:e] = np.minimum(env[i0:e], seg[: e - i0])
-    duck = b["m_duck"] * env
-    # breakdown bus: low-pass opening 48 -> 52
-    tcol, tth = C["collect"], C["themes"]
-    i0, i1 = ns(tcol - 0.05), ns(tth + 0.3)
-    seg = b["m_bd"][:, i0:i1]
-    ts = tv(i1 - i0) + tcol - 0.05
-    u = np.clip((ts - tcol) / (tth - tcol), 0, 1)
-    fcs = 300 * (16000 / 300) ** (u ** 2.2)
-    bdf = np.zeros_like(b["m_bd"])
-    bdf[:, i0:i1] = tvf(seg, fcs, "lp", q=0.9, stages=2, block=32)
-    duck = duck + bdf
-    b["m_hall"] += db(-12) * bdf
+    def fill(self, tf, td, cue=None):
+        """Snare roll (16ths, then 32nds) with falling toms into `td`."""
+        half = tf + (td - tf) / 2
+        hits, t = [], tf
+        while t < half - 1e-6:
+            hits.append(t)
+            t += SIXTEENTH
+        while t < td - 0.05:
+            hits.append(t)
+            t += SIXTEENTH / 2
+        for i, th in enumerate(hits):
+            v = 1.0 if i == 0 else 0.5 + 0.5 * i / len(hits)          # accent, then a crescendo
+            self.mu(th, snare(rng_for("fill_sn", th), v), LV["fill"] + (3 if i == 0 else 0), pan=0.1, room=-8)
+        self.mu(tf, tom(130.8, rng_for("fill_tom", tf)), LV["fill"] + 1, pan=0.5, room=-8)
+        for i, f in enumerate((110.0, 82.4, 65.4, 55.0)):
+            th = td - (4 - i) * SIXTEENTH
+            if th >= tf - 1e-6:
+                self.mu(th, tom(f, rng_for("fill_tom", th)), LV["fill"] + 2, pan=0.4 - 0.27 * i, room=-8)
+        if cue:
+            self.log(cue, tf, "music")
 
-    print(f"  reverbs/delays ...")
-    music = b["m"] + duck
-    music += 0.9 * convolve_st(b["m_hall"], HALL)
-    music += 0.9 * convolve_st(b.get("m_room", np.zeros((2, L))), ROOM)
-    music += pingpong(b.get("m_delay", np.zeros((2, L))), 0.375, 0.42, 7)
-    sfx = b["s"].copy()
-    sfx += 0.9 * convolve_st(b.get("s_hall", np.zeros((2, L))), HALL)
-    sfx += 0.9 * convolve_st(b.get("s_room", np.zeros((2, L))), ROOM)
-    sfx += pingpong(b.get("s_delay", np.zeros((2, L))), 0.375, 0.4, 6)
+    def big_hit(self, t, cue, midis, hold, final=False):
+        """Braam + sub boom + bright transient + crash. The brass holds `hold` seconds."""
+        rng = rng_for("braam", t)
+        dur = hold + 1.0
+        tt = tv(ns(dur))
+        fc = 250 + 350 * np.exp(-tt / 3) + (2600 if final else 2300) * (1 - np.exp(-tt / 0.02)) * np.exp(-tt / (0.7 if final else 0.6))
+        b = brass(midis, dur, rng, fc, drive=2.4 if final else 2.2)
+        b *= (1 + 0.35 * np.exp(-tt / 0.15)) * env_adsr(len(tt), 0.005, hold * 0.55, 0.15, 0.5, hold * 0.8)
+        self.mu(t, hp(b, 35, 2), "final_braam" if final else "braam", hall=-9)
+        self.mu(t, pan_mono(sub_boom(36.7, min(hold + 0.6, 4.0), 2.4), 0), "boom")
+        self.mu(t, bright_transient(rng), LV["hit_transient"] + (1 if final else 0), hall=-8)
+        self.mu(t, crash(rng_for("crash", t), dur=min(hold + 1.5, 4.5), t60=min(hold + 0.6, 3.4)),
+                LV["hit_crash"] + (1 if final else 0), hall=-9)
+        self.log(cue, t, "music")
 
-    # tame 2-5 kHz on both buses, keep the very low end clean
-    music = hp(peq(music, 3400, -2.0, 0.7), 24, 2)
-    sfx = hp(peq(sfx, 3400, -1.5, 0.7), 60, 2)
+    def type_roll(self, t_end, cue, shift, up=0):
+        """The tagline types for 0.47 s and is whole on the cue: a soft tick roll (the app's
+        CueIntroType), the last tick on the cue."""
+        k = 8
+        for i in range(k + 1):
+            y = chip(CHIP["intro_type"], shift + (0, 4, 7)[i % 3])
+            self.fx(t_end - (k - i) * 0.467 / k, y, LV["type_tick"] + up, room=-12)
+        self.log(cue, t_end, "sfx")
 
-    # ---------------- COLLAPSE: tape-stop + width collapse + reverse swell
-    tc0, tsil = C["collapse"], C["silence"]
-    i0, i1 = ns(tc0), ns(tsil)
-    T = tsil - tc0
-    tau = tv(i1 - i0)
-    rate = (1 - tau / T) ** 1.4
-    pos = np.cumsum(rate) / SR                     # seconds of source consumed
-    src_idx = i0 + pos * SR
-    base = np.arange(L)
-    for st in (music,):
-        seg = np.stack([np.interp(src_idx, base, st[c]) for c in range(2)])
-        st[:, i0:i1] = seg
-    wcol = np.clip(1 - tau / T, 0, 1) ** 0.7
-    for st in (music, sfx):
-        m_ = 0.5 * (st[0, i0:i1] + st[1, i0:i1])
-        s_ = 0.5 * (st[0, i0:i1] - st[1, i0:i1]) * wcol
-        st[0, i0:i1] = m_ + s_
-        st[1, i0:i1] = m_ - s_
-    rs = reverse_swell(T - 0.15, rng_for("collapse_rev"), [45, 52, 57, 61, 64], HALL, tone_lvl=0.8)
-    j0 = i1 - rs.shape[1]
-    music[:, j0:i1] += db(LV["collapse_swell"]) * edge(rs, 0.002, 0.004)
-    mx.log("collapse_swell_end", tsil, "music", "end")
+    # ------------------------------------------------ cut A, bars 1-6
+    def prompt(self):
+        """0-2: a faint D drone, the keys of `omalearn`, a snappy riser, 120 ms of
+        near-silence, Enter."""
+        C = self.C
+        keys, gap, te = C["keys"], C["pre_enter_gap"], C["enter"]
+        n = ns(gap)
+        t = tv(n)
+        rng = rng_for("drone")
+        dr = np.zeros((2, n))
+        for m, g, p in ((38, 1.0, 0.0), (45, 0.6, -0.3), (50, 0.4, 0.3), (57, 0.2, 0.1)):
+            lfo = 1 + 0.25 * np.sin(TWO_PI * (0.11 + 0.05 * g) * t + rng.uniform(0, TWO_PI))
+            dr += pan_mono(saw(float(mtof(m)), n, rng.random()) * g * lfo, p)
+        dr = softclip(lp(dr, 300, 4) * 0.6, 1.3) + 0.5 * pan_mono(np.sin(TWO_PI * float(mtof(38)) * t), 0.0)
+        dr *= np.sin(0.5 * np.pi * np.clip(t / 1.0, 0, 1)) ** 2 * (0.6 + 0.9 * (t / gap) ** 2)
+        self.mu(0.0, hp(dr, 50, 2), "drone", hall=-12, a=0.01, r=0.01)
+        for i, tk in enumerate(keys):
+            self.fx(tk, keyclick(rng_for("key", tk, i)), "keys", pan=-0.14 + 0.04 * i, room=-9)
+            self.log("keys", tk, "sfx")
+        t0 = keys[-1] + 0.06
+        self.mu(t0, riser(gap - t0, rng_for("prompt_riser"), 50, 74, 500, 9000, curve=2.0), "riser", hall=-12, r=0.004)
+        rs = reverse_swell(min(1.2, gap - 0.05), rng_for("prompt_rev"), [50, 57, 62, 65], ir("hall"))
+        self.mu(gap - rs.shape[1] / SR, rs, "rev_swell", a=0.002, r=0.003)
+        self.log("pre_enter_gap", gap, "music", "end")
+        self.gap = (gap, te)
+        self.fx(te, keyclick(rng_for("enter_key"), big=True), "enter_click", room=-8)
+        self.log("enter", te, "sfx")
+        rng = rng_for("impact")
+        imp = msum((1.0, sub_boom(36.7, 1.6, 3.0)), (0.5, bright_transient(rng)), (0.5, tom(65.4, rng)))
+        self.mu(te, imp, "impact", hall=-10)
+        self.log("enter", te, "music")
 
-    # ---------------- gates (post reverb): pre-enter near-silence, true silence, tail
-    def gate(st, t0, t1, floor, ramp_s=0.004):
-        a0, a1 = ns(t0), ns(t1)
-        r = ns(ramp_s)
-        g = np.ones(L)
-        g[a0:a1] = floor
-        g[a0:a0 + r] = floor + (1 - floor) * ramp(r)[::-1]
-        g[a1 - r:a1] = floor + (1 - floor) * ramp(r)
-        st *= g
-    for st in (music, sfx):
-        gate(st, C["pre_enter_gap"], C["enter"], db(-80))
-        a0 = ns(C["silence"])
-        st[:, a0 - ns(0.005):a0] *= ramp(ns(0.005))[::-1]
-        st[:, a0:ns(C["final_hit"])] = 0.0
-        # tail: smooth fade over the last 1.6 s before tail_end, zero after
-        f1 = ns(C["tail_end"])
-        f0 = f1 - ns(1.6)
-        st[:, f0:f1] *= (0.5 + 0.5 * np.cos(np.pi * np.arange(f1 - f0) / (f1 - f0)))
-        st[:, f1:] = 0.0
+    def boot_warp_decode(self):
+        """2-6: the app's own intro, scored with its own cues: POST beep and boot-log pulse,
+        the warp sweep with its accelerating pips, the decode blips, all over a D pedal."""
+        C = self.C
+        te, tb, tbe = C["enter"], C["boot"], C["boot_end"]
+        tw, tp, td, tl = C["warp"], C["warp_peak"], C["decode"], C["logo_lock"]
+        dur = tl - te - 0.05
+        n = ns(dur)
+        t = tv(n)
+        bed = supersaw([38, 45, 50, 57], dur, rng_for("bed"), voices=5, detune=10,
+                       cutoff=300 * (2200 / 300) ** ((t / dur) ** 2))
+        bed *= env_adsr(n, 0.3, 1.0, 1.0, 0.05, dur - 0.06) * (0.35 + 0.65 * (t / dur) ** 1.5)
+        self.mu(te, width(bed, 1.4), "bed", hall=-10)
+        # boot
+        self.fx(tb, chip(CHIP["intro_boot"], 2), "boot_beep", room=-10, delay=-14)
+        self.log("boot", tb, "sfx")
+        pent = [74, 81, 77, 84, 79, 74, 86, 81]
+        k0 = int(np.ceil((tb + 0.06) / SIXTEENTH))
+        k = k0
+        while k * SIXTEENTH < tbe - 1e-6:
+            tk, i = k * SIXTEENTH, k - k0
+            rng = rng_for("boot", tk)
+            m = pent[i % 8] - (12 if i % 4 == 0 else 0)
+            y = chip([tone(P12, 0, .05, m, .3, decay=40, end=m - 1, attack=.002), tone(NOI, 0, .014, 9500, .08, decay=95, attack=.001)])
+            self.mu(tk, y, "boot", delay=-10)
+            if rng.random() < 0.7:
+                nn = ns(0.012)
+                self.fx(tk + SIXTEENTH * rng.choice([0.25, 0.5, 0.75]),
+                        hp(rng.standard_normal(nn), 8000, 2) * env_ar(nn, 0.002, 0.006), "boot_ticks", pan=rng.uniform(-0.7, 0.7))
+            k += 1
+        self.log("boot_end", tbe, "music", "end")
+        # warp: whoosh up to the peak, gone by the decode
+        rng = rng_for("warp")
+        wd = td - tw
+        nn = ns(wd)
+        tt = tv(nn)
+        pk = tp - tw
+        nz = rng.standard_normal((2, nn))
+        fcw = np.where(tt < pk, 220 * (7500 / 220) ** ((tt / pk) ** 1.3), 7500 * (9000 / 7500) ** np.clip((tt - pk) / (wd - pk), 0, 1))
+        w = tvf(nz, fcw, "bp", q=1.4, block=64)
+        fm = np.where(tt < pk, 70 * (900 / 70) ** ((tt / pk) ** 1.6), 900 * 1.2 ** ((tt - pk) / 0.4))
+        tn_ = np.stack([saw(fm * 0.996, nn, 0.1), saw(fm * 1.004, nn, 0.6)])
+        tn_ = tvf(tn_, np.minimum(fm * 3, 6000), "lp", q=1.1, block=64)
+        amp = np.where(tt < pk, db(-30 * (1 - (tt / pk) ** 2)), db(-34 * ((tt - pk) / (wd - pk))))
+        wid = np.where(tt < pk, 0.3 + 1.3 * tt / pk, 1.6)
+        y = (0.9 * w + 0.35 * tn_) * amp
+        m_ = 0.5 * (y[0] + y[1])
+        s_ = 0.5 * (y[0] - y[1]) * wid
+        self.fx(tw, hp(np.stack([m_ + s_, m_ - s_]), 120, 2), "warp", hall=-10, a=0.01, r=0.02)
+        self.log("warp", tw, "sfx", "start")
+        sc = pk / 1.24                                   # the app's flash sits 1.24 s into its warp cue
+        specs = [dict(s, delay=s["delay"] * sc, dur=s["dur"] * (sc if s["dur"] > 0.5 else 1.0)) for s in CHIP["intro_warp"]]
+        self.fx(tw, chip(specs, 5), "warp_pips", delay=-10, hall=-14)
+        self.fx(tp, chip(CHIP["intro_flash"], 5), LV["warp_pips"] + 3, hall=-10)
+        self.log("warp_peak", tp, "sfx", "peak")
+        # decode: glitch zap, the app's cascading blips, bit-crushed chirps and grains until the lock
+        rng = rng_for("decode")
+        span = tl - 0.03 - td
+        dn = ns(span)
+        dec = np.zeros((2, dn))
+        for ct in np.sort(rng.uniform(0.05, span - 0.06, 15)):
+            cl = rng.uniform(0.02, 0.06)
+            m = ns(cl)
+            tt = tv(m)
+            f0, f1 = rng.uniform(600, 3200), rng.uniform(600, 3200)
+            ch = sine(f0 * (f1 / f0) ** (tt / cl), m) * env_ar(m, 0.002, cl * 1.5)
+            ch = lp(crush(ch, int(rng.integers(3, 10)), int(rng.integers(4, 7))), 8500, 2) * rng.uniform(0.4, 0.9)
+            i0 = ns(ct)
+            e = min(i0 + m, dn)
+            dec[:, i0:e] += pan_mono(ch[: e - i0], rng.uniform(-0.8, 0.8))
+        for _ in range(110):
+            gt = rng.uniform(0, span - 0.02) ** 0.8 * (span - 0.02) ** 0.2
+            m = ns(rng.uniform(0.005, 0.014))
+            gr = np.sin(TWO_PI * rng.uniform(4000, 9000) * tv(m)) * np.hanning(m) * rng.uniform(0.05, 0.22)
+            i0 = ns(gt)
+            e = min(i0 + m, dn)
+            dec[:, i0:e] += pan_mono(gr[: e - i0], rng.uniform(-1, 1))
+        self.fx(td, hp(dec, 150, 2), "decode", room=-8, hall=-14, a=0.02, r=0.004)
+        self.fx(td, chip(CHIP["intro_glitch"], 5), LV["decode_chip"] + 2, room=-8)
+        gapd = (span - 0.02 - 0.11) / 8
+        self.fx(td, chip([dict(s, delay=i * gapd) for i, s in enumerate(CHIP["intro_decode"])], 5),
+                "decode_chip", delay=-12, room=-10)
+        self.log("decode", td, "sfx")
+        self.mu(td, riser(tl - DIP_LEN - td, rng_for("decode_riser"), 62, 86, 800, 10000, curve=1.8),
+                LV["riser"] - 3, hall=-12, r=0.004)
 
-    music = music[:, :N]
-    sfx = sfx[:, :N]
-    # gentle saturation on the music bus (2x oversampled)
-    up = signal.resample_poly(music, 2, 1, axis=-1)
-    music = signal.resample_poly(np.tanh(MUSIC_SAT_DRIVE * up) / MUSIC_SAT_DRIVE, 1, 2, axis=-1)[:, :N]
-    for st in (music,):
-        a0 = ns(C["silence"])
-        st[:, a0:ns(C["final_hit"])] = 0.0
-        st[:, ns(C["tail_end"]):] = 0.0
-    return music, sfx, mx.events
+    def logo_lock(self, t, hold):
+        """The lock: Dm braam, sub boom, the app's reveal shimmer (as Fmaj9 over D), airy pad."""
+        self.dips.append(t)
+        self.big_hit(t, "logo_lock", [38, 45, 50, 53, 57], hold)
+        self.mu(t, chip(CHIP["intro_reveal"], 5), "reveal", delay=-9, hall=-10)
+        rng = rng_for("airpad", t)
+        dur = hold + 1.0
+        nn = ns(dur)
+        tt = tv(nn)
+        env = env_adsr(nn, 0.5, 1.0, 1.0, 0.7, hold - 0.1)
+        self.mu(t, width(supersaw(CHORDS["Dm"]["pad"], dur, rng, voices=7, detune=16, cutoff=2200) * env, 1.6), "air_pad", hall=-4)
+        nz = bp(rng.standard_normal((2, nn)), 5000, 10000, 2) * env * (1 + 0.3 * np.sin(TWO_PI * 0.4 * tt))
+        self.mu(t, nz, "air", hall=-6)
+
+    def greeting(self, t):
+        self.fx(t, chime(float(mtof(nm("A5"))), 0.5, 0.6) + 0.5 * chime(float(mtof(nm("D6"))), 0.5, 0.5), "greet",
+                pan=0.1, hall=-10, delay=-12)
+        self.log("greeting", t, "sfx")
+
+    def meet_dhh(self):
+        """8-12: DHH's motif as a warm pluck over F then C, a tick per track, the fill."""
+        C = self.C
+        to, tf, td = C["meet_dhh"], C["fill"], C["drop"]
+        for i, (off, note) in enumerate(zip(MOTIF_RHY + [4.0], MOTIF["F"] + ["G5"])):
+            tn = to + off * BEAT
+            f = float(mtof(nm(note)))
+            y = pluck(f, rng_for("motif", tn), t60=1.5 if i == 6 else 0.95)
+            y2 = chip([tone(P50, 0, .16, nm(note) + 12, .2, decay=14)])
+            self.mu(tn, y, "motif", pan=0.15 * np.sin(off), delay=-9, hall=-13)
+            self.mu(tn, y2, LV["motif"] - 14, delay=-10)
+        self.log("meet_dhh", to, "music")
+        for a, b in self.spans(to, td):
+            cd = CHORDS[self.chord(a)]
+            nn = ns(b - a + 0.8)
+            p = supersaw(cd["pad"], b - a + 0.8, rng_for("motif_pad", a), voices=5, detune=9, cutoff=1300)
+            self.mu(a, p * env_adsr(nn, 0.25, 1.0, 1.0, 0.6, b - a), "motif_pad", hall=-8)
+            self.mu(a, sub_note(bass_freq(cd["root"]), b - a - 0.03), "motif_sub")
+        k = 0
+        while to + k * BEAT / 2 < tf - 1e-6:
+            tc = to + k * BEAT / 2
+            rng = rng_for("lclick", tc)
+            nn = ns(0.05)
+            tt = tv(nn)
+            y = (np.sin(TWO_PI * 950 * tt) + 0.5 * np.sin(TWO_PI * 2210 * tt)) * env_ar(nn, 0.002, 0.03)
+            y += hp(rng.standard_normal(nn), 6000, 2) * env_ar(nn, 0.002, 0.008) * 0.4
+            self.mu(tc, y, LV["light_clicks"] + (0 if k % 2 else -5), pan=0.4 * (1 if k % 4 < 2 else -1), room=-6)
+            k += 1
+        for i, tk in enumerate(C["track_ticks"]):
+            m = D_MINOR_SCALE[i % 7] + 12 * (i // 7) + 12
+            y = msum((1.0, chip([tone(TRI, 0, .06, m, .5, decay=30, attack=.002)])),
+                     (0.6, theme_tick(m, rng_for("track", tk), 0.08)))
+            self.fx(tk, y, "track_tick", room=-10, delay=-14)
+            self.log("track_ticks", tk, "sfx", "hit", f"midi {m}")
+        for tk in (td - 2 * BAR / 2, td - 3 * BEAT):       # a soft pulse joins before the fill
+            if to < tk < tf:
+                self.mu(tk, lp(kick(rng_for("softkick", tk)), 220, 2), LV["kick"] - 6)
+        self.fill(tf, td, "fill")
+        t0 = td - 3 * BEAT
+        self.mu(t0, riser(td - DIP_LEN - t0, rng_for("fill_riser"), 50, 74, 400, 9000, curve=2.2), LV["riser"] - 4, hall=-14, r=0.004)
+
+    # ------------------------------------------------ UI sounds (both cuts)
+    def drop(self, t):
+        self.dips.append(t)
+        self.mu(t, crash(rng_for("crash_drop", t)), "crash", hall=-12)
+        self.mu(t, pan_mono(sub_boom(36.7, 1.2, 2.6), 0), LV["boom"] - 4)
+        self.log("drop", t, "music")
+
+    def swoosh(self, t):
+        """Reverse swoosh into a headline change; it lets go just before the downbeat."""
+        d = 0.6
+        cr = hp(crash(rng_for("swoosh", t), dur=d, t60=d * 0.9)[:, ::-1], 900, 2)
+        self.fx(t - d - 0.035, cr, "swoosh", hall=-14, a=0.01, r=0.015)
+        self.log("card_swooshes", t, "sfx", "end")
+
+    def sfx_tab(self, t):
+        """Tab completion: a soft double click and the app's two-note toggle blip."""
+        rng = rng_for("tab", t)
+        y = np.zeros(ns(0.25))
+        k1, k2 = keyclick(rng), keyclick(rng) * 0.7
+        y[: len(k1)] += k1
+        i0 = ns(0.055)
+        y[i0:i0 + len(k2)] += k2
+        self.fx(t, y, "tab", pan=-0.1, room=-8)
+        self.fx(t, chip(CHIP["toggle"], self.shift(t)), LV["tab"] - 2, delay=-12, room=-10)
+        self.log("tab", t, "sfx")
+
+    def sfx_solve(self, t, hero=False):
+        """Step solved: the app's CueCorrect arpeggio on the chord, bells on top, and the
+        sweep along the answer box. The hero solve adds the combo ping and an impact."""
+        rng = rng_for("solve", t)
+        up = 6 if hero else 0
+        self.fx(t, chip(CHIP["correct_combo" if hero else "correct"], self.shift(t)), LV["solve"] + up, delay=-9, hall=-13)
+        y = np.zeros(ns(1.6))
+        for i, nt in enumerate(SOLVE_BELLS[self.chord(t)]):
+            c = chime(float(mtof(nm(nt))), 0.9, 0.8, rng)
+            i0 = ns(i * 0.055)
+            y[i0:i0 + len(c)] += c[: len(y) - i0] * (0.8 + 0.1 * i)
+        y += hp(rng.standard_normal(len(y)), 8000, 2) * env_ar(len(y), 0.002, 0.25) * 0.2
+        self.fx(t, y, LV["solve_bell"] + up, pan=0.2, delay=-8, hall=-12)
+        self.fx(t + 0.07, edge_sweep(rng), LV["sweep"] + up, room=-10, a=0.02, r=0.02)
+        if hero:
+            self.fx(t, msum((0.8, tom(98.0, rng)), (0.45, bright_transient(rng))), LV["slam"] - 1, room=-6)
+            self.mu(t, crash(rng_for("crash_hero", t), dur=2.0, t60=1.5), LV["crash"] + 1, hall=-12)
+            self.mu(t, pan_mono(sub_boom(46.2, 0.8, 2.2), 0), LV["boom"] - 5)
+        self.log("sparkles", t, "sfx")
+
+    def sfx_diag(self, t):
+        """"Not yet": the shape of the app's CueWrong (two falling notes) on a 50 % pulse,
+        low-passed, over two muted taps. Soft, never a buzzer."""
+        rng = rng_for("diag", t)
+        sp = [tone(P50, 0, .100, 52, .26, -.1, 10, end=51.5), tone(P50, .105, .190, 48, .28, .1, 9, end=47),
+              tone(TRI, 0, .100, 40, .22, 0, 10), tone(TRI, .105, .190, 36, .26, 0, 10)]
+        y = lp(chip(sp, self.shift(t)), 1500, 2)
+        tap = lp(tom(92.5, rng), 500, 2)
+        n = max(y.shape[1], ns(0.105) + len(tap))
+        out = np.zeros((2, n))
+        out[:, : y.shape[1]] += y
+        out[:, : len(tap)] += 0.5 * tap
+        out[:, ns(0.105): ns(0.105) + len(tap)] += 0.6 * tap
+        self.fx(t, out / np.max(np.abs(out)), "diag", room=-9)
+        self.log("diag", t, "sfx")
+
+    def sfx_hint(self, t):
+        """Hint: the app's CueHint (three rising 50 % pulses) with a bell on the last one."""
+        sh = self.shift(t)
+        self.fx(t, chip(CHIP["hint"], sh), "hint", delay=-10, room=-10)
+        self.fx(t + 0.12, chime(float(mtof(76 + sh + 12)), 0.7, 0.6), LV["hint"] - 5, pan=0.15, hall=-10, delay=-10)
+        self.log("hint", t, "sfx")
+
+    def sfx_why(self, t):
+        """Quiz, wrong pick: a muted thud, then a small rising "aha" as the reason appears."""
+        rng = rng_for("why", t)
+        sh = self.shift(t)
+        self.fx(t, msum((1.0, lp(tom(98.0, rng), 600, 2)), (0.4, keyclick(rng))), "why", room=-8)
+        y = chip([tone(P50, 0, .07, 79, .2, -.1, 15), tone(P50, .065, .16, 84, .22, .1, 10)], sh)
+        self.fx(t + 0.16, y, LV["why"] - 2, delay=-10, room=-10)
+        self.fx(t + 0.225, chime(float(mtof(84 + sh)), 0.7, 0.6), LV["why"] - 5, pan=0.15, hall=-10, delay=-10)
+        self.log("why", t, "sfx")
+
+    def sfx_rsearch(self, t):
+        """Ctrl+R: a key click and a quick two-step search blip."""
+        sh = self.shift(t)
+        self.fx(t, keyclick(rng_for("rsearch", t)), LV["rsearch"] + 1, pan=-0.1, room=-8)
+        y = chip([tone(P12, 0, .05, 81, .22, -.1, 20, end=88), tone(P12, .06, .10, 88, .2, .1, 14)], sh)
+        self.fx(t, y, "rsearch", delay=-10, room=-10)
+        self.log("rsearch", t, "sfx")
+
+    def sfx_type_warp(self, t0, t1):
+        """The pipeline typed at 3.75x: a key roll on 32nds and a riser into the solve."""
+        k = 0
+        n = int((t1 - 0.11 - t0) / (SIXTEENTH / 2)) + 1
+        for k in range(n):
+            tk = t0 + k * SIXTEENTH / 2
+            rng = rng_for("roll", tk)
+            self.fx(tk, keyclick(rng), LV["key_roll"] + 3.0 * k / n, pan=rng.uniform(-0.4, 0.4), room=-10)
+        self.mu(t0, riser(t1 - 0.03 - t0, rng_for("typewarp", t0), 57, 81, 600, 9000, curve=1.4), LV["riser"] + 1, hall=-13, r=0.004)
+        self.log("type_warp", t0, "sfx")
+
+    def lesson_complete(self):
+        """LESSON COMPLETE: crash, brass swell, the app's own victory fanfare on the chord;
+        rockets whistle up; the fireworks burst and crackle until `fireworks_end`."""
+        C = self.C
+        t, tr, tfw, tend = C["lesson_complete"], C["rockets"], C["fireworks"], C["fireworks_end"]
+        ch = self.chord(t)
+        rng = rng_for("complete", t)
+        # the bar before: roll and swell into the banner
+        self.fill(t - BEAT, t)
+        rs = reverse_swell(0.9, rng_for("complete_rev"), CHORDS[ch]["pad"], ir("hall"))
+        self.mu(t - DIP_LEN - rs.shape[1] / SR, rs, LV["rev_swell"] + 2, a=0.002, r=0.003)
+        self.dips.append(t)
+        self.groove(t, tend, "eggs")
+        self.mu(t, crash(rng_for("crash_lc", t), dur=3.0), LV["crash"] + 3, hall=-10)
+        dur = tend - t + 0.3
+        tt = tv(ns(dur))
+        root = 48 + CHORDS[ch]["root"]
+        bsw = brass([root, root + 4, root + 7, root + 12], dur, rng, 400 + 2600 * (1 - np.exp(-tt / 0.5)),
+                    scoop=-20, drive=1.6, spread=0.8) * env_adsr(len(tt), 0.05, 2.0, 0.7, 0.4, dur - 0.5)
+        self.mu(t, hp(bsw, 120, 2), "complete_brass", hall=-8, bus="m_duck")
+        self.mu(t, chip(CHIP["complete"], CHIP_SHIFT[ch]), "complete", delay=-9, hall=-11)
+        self.log("lesson_complete", t, "music")
+        self.fx(t, msum((0.8, tom(87.3, rng)), (0.5, bright_transient(rng))), "slam", room=-6)
+        self.log("lesson_complete", t, "sfx")
+        for dt, pan, m0 in ((0.0, -0.6, 72), (0.11, 0.6, 74), (0.25, 0.1, 77)):
+            self.fx(tr + dt, rocket(rng_for("rocket", dt), tfw - 0.05 - tr - dt, m0), "rocket", pan=pan, hall=-12)
+        self.log("rockets", tr, "sfx")
+        k = 0
+        while tfw + k * BEAT / 2 < tend - 0.2:
+            tb = tfw + k * BEAT / 2
+            self.fx(tb, firework_pop(rng_for("fw", tb), 0.9 if k == 0 else 0.6, dur=min(1.2, tend - tb)),
+                    LV["pop"] + (1 if k == 0 else -2 - k), hall=-10, r=0.03)
+            k += 1
+        cr = hp(crash(rng_for("crackle", tfw), dur=min(1.0, tend - tfw), t60=0.6), 2500, 2)
+        self.fx(tfw, cr, LV["pop"] - 6, hall=-12, r=0.03)
+        self.log("fireworks", tfw, "sfx")
+        self.log("fireworks_end", tend, "sfx", "end")
+
+    def keep(self, t0, t1):
+        """Half-time breather: thin drums, dark pad, the motif's first three notes each bar."""
+        self.groove(t0, t1, "keep")
+        k = int(np.ceil(t0 / BAR - 1e-9))
+        while k * BAR < t1 - 1e-6:
+            tb = k * BAR
+            ch = self.chord(tb)
+            for off, note in list(zip(MOTIF_RHY, MOTIF[ch]))[:3]:
+                tn = tb + off * BEAT
+                self.mu(tn, pluck(float(mtof(nm(note))), rng_for("keep", tn), t60=0.9), LV["motif"] - 5,
+                        pan=-0.2, delay=-7, hall=-12)
+            k += 1
+        # and back up into PLAY
+        self.mu(t1 - 2 * BEAT, riser(2 * BEAT - DIP_LEN, rng_for("keep_riser", t1), 50, 74, 400, 9000, curve=2.0),
+                LV["riser"] - 3, hall=-13, r=0.004)
+        self.fill(t1 - BEAT, t1)
+
+    def sfx_near_miss(self, t):
+        """"Almost": a soft step down and back, on a 50 % pulse."""
+        y = chip([tone(P50, 0, .07, 76, .2, -.1, 14), tone(P50, .07, .07, 74, .18, .1, 14), tone(P50, .14, .13, 76, .2, 0, 11)],
+                 self.shift(t))
+        self.fx(t, lp(y, 3500, 2), "near_miss", delay=-11, room=-10)
+        self.log("near_miss", t, "sfx")
+
+    def sfx_box_up(self, t):
+        """Up a Leitner box: a rising two-note chime, lighter than a solve."""
+        sh = self.shift(t)
+        self.fx(t, chip([tone(P25, 0, .06, 79, .2, -.1, 16), tone(P25, .055, .15, 84, .22, .1, 10)], sh), "box_up",
+                delay=-10, room=-10)
+        y = np.zeros(ns(1.0))
+        for i, m in enumerate((79, 84)):
+            c = chime(float(mtof(m + sh)), 0.7, 0.7)
+            i0 = ns(i * 0.055)
+            y[i0:i0 + len(c)] += c[: len(y) - i0]
+        self.fx(t, y, LV["box_up"] - 4, pan=0.15, hall=-11, delay=-10)
+        self.log("box_up", t, "sfx")
+
+    def sfx_search(self, t):
+        """`grep` typed into the cheat sheet's search box: four quick keys."""
+        for i in range(4):
+            self.fx(t + i * 0.04, keyclick(rng_for("search", t, i)), LV["search"] + (0 if i == 0 else -2),
+                    pan=-0.1 + 0.07 * i, room=-9)
+        self.log("search", t, "sfx")
+
+    def sfx_list_tick(self, t, i):
+        """The selection walks down the list: the app's menu tick, a step lower each move."""
+        y = msum((1.0, chip(CHIP["tick"], self.shift(t) - 2 * i)), (0.5, keyclick(rng_for("list", t)) * 0.6))
+        self.fx(t, y, "list_tick", room=-9)
+        self.log("search_moves", t, "sfx")
+
+    def sfx_play(self, t):
+        """PLAY: crash, and the app's arcade "go" flourish."""
+        self.dips.append(t)
+        self.mu(t, crash(rng_for("crash_play", t)), "crash", hall=-12)
+        self.log("play", t, "music")
+        self.fx(t, chip(CHIP["arcade_start"], self.shift(t)), "arcade_start", delay=-9, hall=-13)
+        self.log("play", t, "sfx")
+
+    def sfx_game_switch(self, t):
+        rng = rng_for("game", t)
+        self.fx(t, msum((0.8, tom(98.0, rng)), (0.45, bright_transient(rng))), "game_hit", room=-6)
+        self.fx(t + 0.015, glitch_swish(rng), "glitch", room=-10)
+        self.log("game_switches", t, "sfx")
+
+    def sfx_game_hit(self, t, i):
+        """A score in a game: the app's CueArcadeHit, an octave up every other time."""
+        sh = self.shift(t) + (12 if i % 2 else 0)
+        self.fx(t, chip(CHIP["arcade_hit"], sh), "stinger", delay=-10, room=-10)
+        self.fx(t + 0.04, chime(float(mtof(88 + self.shift(t))), 0.5, 0.6), LV["stinger"] - 6, pan=0.2, hall=-12)
+        self.log("game_hits", t, "sfx")
+
+    def eggs(self):
+        """sl: the two-tone whistle and a chuffing engine, right to left; cmatrix: digital
+        rain; fireworks: pops. Each one ends where the next begins."""
+        C = self.C
+        tsl, tmx, pops = C["sl"], C["matrix"], C["egg_pops"]
+        d = min(1.9, (tmx - tsl) * 0.85)
+        self.fx(tsl, train_whistle(rng_for("sl"), min(1.6, d)), "whistle", hall=-11)
+        k = 0
+        while tsl + k * SIXTEENTH < tsl + d - 0.06:
+            u = k * SIXTEENTH / d
+            y = chip([tone(NOI, 0, .055, 2600, .3, 0.75 - 1.5 * u, 45, end=1100)])
+            self.fx(tsl + k * SIXTEENTH, y, LV["chuff"] + (2 if k % 4 == 0 else 0), room=-8)
+            k += 1
+        self.log("sl", tsl, "sfx")
+        d = min(1.6, pops[0] - tmx - 0.04)
+        self.fx(tmx, rain_shimmer(rng_for("matrix"), d), "rain", delay=-8, hall=-9, r=0.04)
+        fall = [98, 96, 93, 91, 89, 86, 84, 81]
+        self.fx(tmx, chip([tone(P50, i * d / 10, .09, m, .15, -.5 + i / 7, 16) for i, m in enumerate(fall)]),
+                LV["rain"] + 2, delay=-10)
+        self.log("matrix", tmx, "sfx")
+        for i, tp in enumerate(pops):
+            nxt = pops[i + 1] if i + 1 < len(pops) else C["themes"]
+            self.fx(tp, firework_pop(rng_for("egg_pop", tp), 0.8, dur=min(1.2, nxt - tp + 0.4)), LV["pop"] - 2 * i, hall=-10, r=0.03)
+            self.log("egg_pops", tp, "sfx")
+
+    def theme_ticks(self):
+        """One tonal stab per theme, climbing the D minor scale; the cuts get faster."""
+        C = self.C
+        self.mu(C["themes"], crash(rng_for("crash_themes")), "crash", hall=-12)
+        self.dips.append(C["themes"])
+        self.log("themes", C["themes"], "music")
+        seq = [(tk, t60, stab, key)
+               for key, t60, stab in (("theme_beats", 0.09, True), ("theme_halves", 0.07, True), ("theme_16ths", 0.05, False))
+               if C.has(key) for tk in C[key]]
+        for i, (tk, t60, stab, key) in enumerate(seq):
+            m = D_MINOR_SCALE[i % 7] + 12 + (12 if (i // 7) % 2 and not stab else 0)
+            y = mono(msum((1.0, theme_tick(m, rng_for("tick", tk), t60, stab)),
+                          (0.3, chip([tone(P12, 0, t60, m + 12, .2, decay=30, attack=.002)]))))
+            self.fx(tk, y, LV["tick"] - (0 if stab else 2), pan=0.35 * np.sin(i * 1.7), room=-10)
+            self.log(key, tk, "sfx", "hit", f"midi {m}")
+
+    def wall(self, tile_dt):
+        """The wall of themes: a tick per tile (panned by column) under a riser, the big
+        stab on the headline (A, the dominant), a second riser, then the collapse."""
+        C = self.C
+        tw, th, tc, ts = C["wall"], C["wall_hit"], C["collapse"], C["silence"]
+        rng = rng_for("wall")
+        self.dips.append(tw)
+        self.groove(tw, th, "build")
+        self.mu(tw, msum((0.8, tom(73.4, rng)), (0.35, hat(rng, True)), (0.4, bright_transient(rng))), LV["slam"] - 1, room=-6)
+        self.log("wall", tw, "music")
+        for i in range(24):
+            tk = tw + i * tile_dt
+            m = D_MINOR_SCALE[i % 7] + 24
+            self.fx(tk, theme_tick(m, rng_for("tile", tk), 0.03), LV["tile"] + 7 * i / 23, pan=-0.8 + 1.6 * (i % 6) / 5)
+        self.mu(tw, riser(th - DIP_LEN - tw, rng_for("wall_riser"), 50, 86, 300, 10000, curve=1.6), "big_riser", hall=-10, r=0.003)
+        n = int((th - 0.05 - tw) / (SIXTEENTH / 2)) + 1
+        for i in range(n):
+            tsn = tw + i * SIXTEENTH / 2
+            if i % 2 == 0 or i >= n // 2:
+                self.mu(tsn, snare(rng_for("wall_sn", tsn), 0.3 + 0.7 * i / n), LV["fill"] - 1, pan=0.1, room=-8)
+        # the hit
+        self.dips.append(th)
+        hold = tc - th
+        rng = rng_for("wall_hit")
+        dur = hold + 0.5
+        tt = tv(ns(dur))
+        b = brass([45, 52, 57, 61, 64], dur, rng, 300 + 3200 * np.exp(-tt / 0.25), scoop=-25, drive=2.2)
+        b *= env_adsr(len(tt), 0.004, 0.6, 0.4, 0.3, hold)
+        self.mu(th, hp(b, 40, 2), "wall_stab", hall=-9)
+        self.mu(th, pan_mono(sub_boom(55.0, min(1.2, hold + 0.4), 2.2), 0), LV["boom"] - 2)
+        self.mu(th, bright_transient(rng), "hit_transient", hall=-8)
+        self.mu(th, crash(rng_for("crash_wall"), dur=min(2.5, hold + 0.9), t60=min(2.0, hold + 0.5)), LV["hit_crash"] + 2, hall=-9)
+        self.log("wall_hit", th, "music")
+        y = np.zeros(ns(1.2))
+        for i, nt in enumerate(("A5", "E6", "A6")):
+            c = chime(float(mtof(nm(nt))), 1.0, 0.8, rng)
+            i0 = ns(i * 0.02)
+            y[i0:i0 + len(c)] += c[: len(y) - i0]
+        self.fx(th, y, "final_bells", hall=-6)
+        self.log("wall_hit", th, "sfx")
+        # on, under a second riser; the mixdown tape-stops all of it from `collapse` to `silence`
+        self.groove(th, np.ceil(ts / SIXTEENTH) * SIXTEENTH, "build")
+        self.mu(th + 0.03, riser(tc - th - 0.03, rng_for("wall_riser2"), 57, 93, 600, 11000, curve=1.4), LV["big_riser"] - 1, hall=-10, r=0.003)
+        k = 1
+        while th + k * SIXTEENTH / 2 < tc - 0.02:
+            tsn = th + k * SIXTEENTH / 2
+            self.mu(tsn, snare(rng_for("wall_sn2", tsn), 0.5 + 0.5 * (tsn - th) / hold), LV["fill"] - 1, pan=0.1, room=-8)
+            k += 1
+        self.log("collapse", tc, "music", "start")
+        self.log("silence", ts, "music", "gate")
+
+    def finale(self, motif_scale):
+        """The final hit: braam, sub, crash, D major blooming open, bells, the app's reveal
+        shimmer in D; the tagline's tick roll; DHH's motif slow and wide, its third note on
+        the URL with a clear chime; tail to nothing between `fade` and `end`."""
+        C = self.C
+        tf, ttag, tcta, tfade, tend = C["final_hit"], C["final_tagline"], C["cta"], C["fade"], C["end"]
+        span = tfade - tf
+        hold = min(3.0, span * 0.55)
+        rng = rng_for("finale")
+        self.big_hit(tf, "final_hit", [38, 45, 50, 57, 62], hold, final=True)
+        dur = tend - tf
+        nn = ns(dur)
+        tt = tv(nn)
+        bloom = 900 * (6000 / 900) ** np.clip(tt / (span * 0.5), 0, 1)
+        close = np.clip((tt - span * 0.6) / (span * 0.4), 0, 1)
+        p = supersaw(CHORDS["D"]["pad"] + [74, 78, 81], dur, rng, voices=7, detune=13,
+                     cutoff=bloom * (1 - close) + 700 * close, q=0.6)
+        envp = env_adsr(nn, 0.08, 1.5, 0.75, span * 0.25, span * 0.7) * (1 + 0.25 * np.sin(np.pi * np.clip(tt / (span * 0.7), 0, 1)))
+        self.mu(tf, width(p * envp, 1.5), "final_chord", hall=-4)
+        self.mu(tf, chip(CHIP["intro_reveal"], 2), "reveal", delay=-9, hall=-8)
+        y = np.zeros(ns(3.0))
+        for i, nt in enumerate(("D6", "A6", "F#6", "D7")):
+            c = chime(float(mtof(nm(nt))), 2.4, 0.8, rng)
+            i0 = ns(i * 0.03)
+            y[i0:i0 + len(c)] += c[: len(y) - i0]
+        self.mu(tf, y, "final_bells", hall=-4, delay=-10)
+        self.type_roll(ttag, "final_tagline", 2, up=10)
+        start = tcta - 1.5 * BEAT * motif_scale
+        for i, (off, note) in enumerate(zip(MOTIF_RHY + [4.0], MOTIF["D"] + ["D5"])):
+            tn = start + off * BEAT * motif_scale
+            f = float(mtof(nm(note)))
+            r = rng_for("motif_final", tn)
+            y = pluck(f, r, t60=1.0 + 0.5 * motif_scale + (0.6 if i == 6 else 0), bright=0.7)
+            c = chime(2 * f, 1.4, 0.6, r)
+            m = min(len(y), len(c))
+            y[:m] += 0.35 * c[:m]
+            self.mu(tn, y, "motif_final", pan=0.5 * np.sin(1.3 * i + 0.5), delay=None if i == 6 else -6, hall=-6)
+        self.fx(tcta, msum((1.0, chime(float(mtof(nm("A6"))), 1.6, 0.7)), (0.6, chime(float(mtof(nm("D7"))), 1.4, 0.6))), "cta", hall=-6)
+        self.log("cta", tcta, "sfx")
+        t0 = tf + hold * 0.8
+        nn = ns(tfade - t0 + 0.3)
+        low = np.sin(TWO_PI * float(mtof(38)) * tv(nn)) * env_adsr(nn, 0.4, 1.0, 1.0, 0.5, nn / SR - 0.6)
+        self.mu(t0, pan_mono(low, 0.0), LV["motif_sub"] - 3)
+        self.log("fade", tfade, "music", "start")
+        self.log("end", tend, "music", "end")
+
+    # ------------------------------------------------ cut B, bars 1-2
+    def hook(self):
+        """0-2: no fade-in. A stab per headline line (Dm, Bb, C, the third the brightest)
+        over the groove from the first sample, the motif at double speed on the app's
+        25 % pulse, a riser from the third stab and a roll into the lock."""
+        C = self.C
+        hooks, tr, tl = C["hook"], C["hook_riser"], C["logo_lock"]
+        tb = tl - BEAT
+        self.groove(hooks[0], tb, "learn")
+        self.groove(tb, tl, "build")
+        self.mu(hooks[0], crash(rng_for("crash_hook"), dur=2.0, t60=1.4), "crash", hall=-12)
+        for i, th in enumerate(hooks):
+            rng = rng_for("hook", th)
+            dur = 0.42
+            tt = tv(ns(dur))
+            b = brass(CHORDS[self.chord(th)]["pad"], dur, rng, 500 + (2400 + 900 * i) * np.exp(-tt / 0.12), scoop=-18, drive=2.0)
+            b *= env_adsr(len(tt), 0.003, 0.35, 0.25, 0.08, dur - 0.1)
+            self.mu(th, hp(b, 110, 2), LV["hook_stab"] + i, hall=-12)
+            self.mu(th, bright_transient(rng), LV["hit_transient"] - 4 + 2 * i, hall=-10)
+            self.log("hook", th, "music")
+        for t0, ch, up in ((hooks[0], "Dm", 0), (hooks[2], "C", 12)):
+            for i, (off, note) in enumerate(zip(MOTIF_RHY, MOTIF[ch])):
+                tn = t0 + off * BEAT * 0.5
+                if tn > tl - 0.3:
+                    break
+                ln = ((MOTIF_RHY[i + 1] if i < 5 else 4.0) - off) * BEAT * 0.5
+                m = nm(note) + up
+                y = chip([tone(P25, 0, ln, m, .30, -.1, 5, vib=(6.2, .15, .08)), tone(P50, 0, ln, m - 12, .14, .1, 6)])
+                self.mu(tn, y, "hook_lead", delay=-9, hall=-12)
+        self.mu(tr, riser(tl - DIP_LEN - tr, rng_for("hook_riser"), 50, 86, 400, 10000, curve=1.8), "riser", hall=-12, r=0.004)
+        self.log("hook_riser", tr, "music", "start")
+        self.fill(tb, tl)
+
+    def lock_to_drop(self):
+        """2-4: the lock rings; a filtered 16th pulse opens under it into the fill."""
+        C = self.C
+        tl, tf, td = C["logo_lock"], C["fill"], C["drop"]
+        steps = int(round((td - tl) / SIXTEENTH))
+        for k in range(1, steps):
+            ts, u = tl + k * SIXTEENTH, k / steps
+            m = CHORDS["Dm"]["arp"][ARP_PATTERN[k % 16]]
+            y = arp_note(float(mtof(m)), SIXTEENTH * 0.8, 500 + 2800 * u ** 1.5, rng_for("pulse", ts))
+            self.mu(ts, y, LV["arp"] - 6 + 7 * u, pan=0.3 * np.sin(k * 0.9), delay=-8, hall=-14)
+        t0 = tl + 2 * BEAT
+        self.mu(t0, riser(td - DIP_LEN - t0, rng_for("lock_riser"), 50, 74, 400, 9000, curve=2.2), LV["riser"] - 3, hall=-14, r=0.004)
+        self.fill(tf, td, "fill")
+
+    # ------------------------------------------------ the two arrangements
+    def arrange_github(self):
+        """Cut A, 28 bars: PROMPT 1 · BOOT/WARP/DECODE 2-3 · LOGO 4 · DHH/TRACKS 5-6 ·
+        LEARN 7-12 · LESSON COMPLETE 13 · KEEP IT 14-15 · PLAY 16-19 · EGGS 20-21 ·
+        THEMES/WALL 22-25 · FINALE 26-28."""
+        C = self.C
+        tl, tm, td, tlc, tpl = C["logo_lock"], C["meet_dhh"], C["drop"], C["lesson_complete"], C["play"]
+        tsl, tth, tw, twh, tfh = C["sl"], C["themes"], C["wall"], C["wall_hit"], C["final_hit"]
+        tk0 = C["fireworks_end"]
+        self.harmony = [
+            (0.0, "Dm"), (tm, "F"), (tm + BAR, "C"),
+            (td, "Dm"), (td + BAR, "Bb"), (td + 2 * BAR, "F"), (td + 3 * BAR, "C"), (td + 4 * BAR, "Dm"),
+            (tlc - BAR, "Bb"), (tlc - 2 * BEAT, "C"), (tlc, "F"),
+            (tk0, "Dm"), (tpl - BAR, "Bb"), (tpl - 2 * BEAT, "C"),
+            (tpl, "Dm"), (tpl + BAR, "Bb"), (tpl + 2 * BAR, "F"), (tpl + 3 * BAR, "C"),
+            (tsl, "Bb"), (tsl + BAR, "C"),
+            (tth, "Dm"), (tth + BAR, "Bb"), (tth + 2 * BAR, "C"), (twh, "A"), (tfh, "D")]
+        self.prompt()
+        self.boot_warp_decode()
+        self.logo_lock(tl, tm - tl)
+        self.type_roll(C["tagline"], "tagline", 5)
+        self.greeting(C["greeting"])
+        self.fx(C["any_key"], chip(CHIP["open"], 5), "any_key", delay=-12, room=-10)
+        self.log("any_key", C["any_key"], "sfx")
+        self.meet_dhh()
+        # LEARN BY DOING: the groove drops out under the 3.75x typing and slams back on the hero solve
+        s1, s2 = C["sparkles"]
+        tt = C["type_warp"]
+        self.drop(td)
+        self.groove(td, tt, "learn")
+        self.groove(tt, s2, "lift")
+        self.groove(s2, tlc, "learn")
+        for t in C["card_swooshes"]:
+            self.swoosh(t)
+        self.sfx_tab(C["tab"])
+        self.sfx_solve(s1)
+        self.sfx_diag(C["diag"])
+        self.sfx_hint(C["hint"])
+        self.sfx_why(C["why"])
+        self.sfx_rsearch(C["rsearch"])
+        self.sfx_type_warp(tt, s2)
+        self.sfx_solve(s2, hero=True)
+        self.lesson_complete()
+        # KEEP IT
+        self.keep(tk0, tpl)
+        self.sfx_near_miss(C["near_miss"])
+        self.sfx_box_up(C["box_up"])
+        self.sfx_search(C["search"])
+        for i, t in enumerate(C["search_moves"]):
+            self.sfx_list_tick(t, i)
+        # PLAY
+        self.sfx_play(tpl)
+        self.groove(tpl, tsl, "play")
+        for t in C["game_switches"]:
+            self.sfx_game_switch(t)
+        for i, t in enumerate(C["game_hits"]):
+            self.sfx_game_hit(t, i)
+        # EASTER EGGS
+        self.groove(tsl, tth, "eggs")
+        self.eggs()
+        # YOUR THEME
+        self.groove(tth, tw, "themes")
+        self.theme_ticks()
+        self.wall(0.06)
+        self.finale(2.0)
+
+    def arrange_x(self):
+        """Cut B, 16 bars, its own form: HOOK 1 · LOGO 2 · LEARN 3-7 · LESSON COMPLETE 8 ·
+        KEEP IT 9 · PLAY 10-11 (a chord per game) · EGGS 12 · THEMES/WALL 13-14 · FINALE 15-16."""
+        C = self.C
+        hooks = C["hook"]
+        tl, td, tlc, tpl = C["logo_lock"], C["drop"], C["lesson_complete"], C["play"]
+        tsl, tth, tw, twh, tfh = C["sl"], C["themes"], C["wall"], C["wall_hit"], C["final_hit"]
+        tk0 = C["fireworks_end"]
+        self.harmony = [
+            (0.0, "Dm"), (hooks[1], "Bb"), (hooks[2], "C"), (tl, "Dm"),
+            (td, "Dm"), (td + BAR, "Bb"), (td + 2 * BAR, "F"), (td + 3 * BAR, "C"),
+            (tlc - BAR, "Bb"), (tlc - 2 * BEAT, "C"), (tlc, "F"),
+            (tk0, "Bb"), (tpl - 2 * BEAT, "C"),
+            (tpl, "Dm"), (tpl + 2 * BEAT, "Bb"), (tpl + BAR, "F"), (tpl + 3 * BAR / 2, "C"),
+            (tsl, "Bb"), (tsl + 2 * BEAT, "C"),
+            (tth, "Dm"), (tth + 2 * BEAT, "Bb"), (tw, "C"), (twh, "A"), (tfh, "D")]
+        self.hook()
+        self.logo_lock(tl, td - tl)
+        self.type_roll(C["tagline"], "tagline", 5)
+        self.greeting(C["greeting"])
+        self.lock_to_drop()
+        # LEARN
+        s1, s2 = C["sparkles"]
+        tt = C["type_warp"]
+        self.drop(td)
+        self.groove(td, tt, "learn")
+        self.groove(tt, s2, "lift")
+        self.groove(s2, tlc, "learn")
+        self.sfx_tab(C["tab"])
+        self.sfx_solve(s1)
+        self.sfx_diag(C["diag"])
+        self.sfx_hint(C["hint"])
+        self.sfx_why(C["why"])
+        self.sfx_type_warp(tt, s2)
+        self.sfx_solve(s2, hero=True)
+        self.lesson_complete()
+        # KEEP IT
+        self.keep(tk0, tpl)
+        self.sfx_box_up(C["box_up"])
+        self.sfx_search(C["search"])
+        # PLAY: a game, a chord and the motif at double speed every second
+        self.sfx_play(tpl)
+        self.groove(tpl, tsl, "play", lead_scale=0.5)
+        for t in C["game_switches"]:
+            self.sfx_game_switch(t)
+        for i, t in enumerate(C["game_hits"]):
+            self.sfx_game_hit(t, i)
+        # EASTER EGGS
+        self.groove(tsl, tth, "eggs")
+        self.eggs()
+        # YOUR THEME
+        self.groove(tth, tw, "themes", lead_scale=0.5)
+        self.theme_ticks()
+        self.wall(1.0 / 24)
+        self.finale(1.0)
+
+    # ------------------------------------------------ mixdown
+    def mixdown(self):
+        C, b = self.C, self.mx.b
+        # sidechain: duck the pad/sub/arp bus on every kick
+        env = np.ones(L)
+        att, rel = ns(0.004), ns(0.22)
+        seg = 1 - (1 - db(-9.0)) * (1 - np.concatenate([1 - ramp(att), 1 - (1 - np.linspace(0, 1, rel)) ** 2]))
+        for tk in self.kicks:
+            i0 = ns(tk) - att
+            j0 = max(0, -i0)
+            i0 = max(i0, 0)
+            e = min(i0 + len(seg) - j0, L)
+            env[i0:e] = np.minimum(env[i0:e], seg[j0:j0 + e - i0])
+
+        def mix(ep, p, fb, taps):
+            out = np.zeros((2, L))
+            if ep + p in b:
+                out += b[ep + p]
+            if p == "m" and ep + "m_duck" in b:
+                out += b[ep + "m_duck"] * env
+            for send, rev in (("_hall", "hall"), ("_room", "room")):
+                if ep + p + send in b:
+                    out += 0.9 * convolve_st(b[ep + p + send], ir(rev))
+            if ep + p + "_delay" in b:
+                out += pingpong(b[ep + p + "_delay"], 0.375, fb, taps)
+            return out
+
+        stems = {}
+        for ep in ("pre/", "post/"):
+            # tame 2-5 kHz on both buses, a little air on the music, keep the very low end clean
+            stems[ep] = [hp(shelf(peq(mix(ep, "m", 0.42, 7), 3400, -2.0, 0.7), 5000, 3.0), 24, 2),
+                         hp(peq(mix(ep, "s", 0.40, 6), 3400, -1.5, 0.7), 60, 2)]
+        music, sfx = stems["pre/"]
+
+        # COLLAPSE: tape-stop, the width folding to mono, and a reverse swell into the silence
+        tc0, tsil, tfh = C["collapse"], C["silence"], C["final_hit"]
+        i0, i1 = ns(tc0), ns(tsil)
+        T = tsil - tc0
+        tau = tv(i1 - i0)
+        src = i0 + np.cumsum((1 - tau / T) ** 1.4)
+        base = np.arange(L)
+        music[:, i0:i1] = np.stack([np.interp(src, base, music[c]) for c in range(2)])
+        wcol = np.clip(1 - tau / T, 0, 1) ** 0.7
+        for st in (music, sfx):
+            m_ = 0.5 * (st[0, i0:i1] + st[1, i0:i1])
+            s_ = 0.5 * (st[0, i0:i1] - st[1, i0:i1]) * wcol
+            st[0, i0:i1] = m_ + s_
+            st[1, i0:i1] = m_ - s_
+        rs = reverse_swell(min(1.2, tsil - C["wall_hit"] - 0.05), rng_for("collapse_rev"), [45, 52, 57, 61, 64], ir("hall"), tone_lvl=0.8)
+        music[:, i1 - rs.shape[1]:i1] += db(LV["collapse_swell"]) * edge(rs, 0.002, 0.004)
+        # The tape-stop slides the low end down to DC. Take that out here: left in, the bus
+        # filter after the saturation swings out as the collapse fades and the cut into the
+        # silence is a step (it was -21.6 dBFS).
+        music[:, i0:i1] = hp(music[:, i0:i1], 20, 2)
+
+        # the breath before each big hit; the near-silence before Enter; the true silence
+        r_dn, r_up, floor = ns(0.008), ns(0.002), db(DIP_DB)
+        for th in self.dips:
+            a0, a1 = ns(th - DIP_LEN), ns(th)
+            g = np.full(a1 - a0, floor)
+            g[:r_dn] = 1 - (1 - floor) * ramp(r_dn)
+            g[-r_up:] = floor + (1 - floor) * ramp(r_up)
+            for st in (music, sfx):
+                st[:, a0:a1] *= g
+        if self.gap:
+            a0, a1 = ns(self.gap[0]), ns(self.gap[1])
+            r, floor = ns(0.004), db(GAP_DB)
+            g = np.full(a1 - a0, floor)
+            g[:r] = floor + (1 - floor) * ramp(r)[::-1]
+            g[-r:] = floor + (1 - floor) * ramp(r)
+            for st in (music, sfx):
+                st[:, a0:a1] *= g
+        for st in (music, sfx):
+            st[:, i1 - ns(0.005):i1] *= ramp(ns(0.005))[::-1]
+            st[:, i1:] = 0.0
+
+        # the finale: nothing before the hit, a smooth fade from `fade`, zero from `end`
+        f0, f1 = ns(C["fade"]), ns(C["end"])
+        for k, st in enumerate(stems["post/"]):
+            assert np.abs(st[:, : ns(tfh)]).max() < 1e-9, "finale material before the final hit"
+            st[:, : ns(tfh)] = 0.0                      # (the FFT convolutions leave 1e-17 there)
+            st[:, f0:f1] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(f1 - f0) / (f1 - f0))
+            st[:, f1:] = 0.0
+        music = (music + stems["post/"][0])[:, :N]
+        sfx = (sfx + stems["post/"][1])[:, :N]
+        # gentle saturation on the music bus (2x oversampled); its filter rings, so re-zero
+        up = signal.resample_poly(music, 2, 1, axis=-1)
+        music = signal.resample_poly(np.tanh(MUSIC_SAT_DRIVE * up) / MUSIC_SAT_DRIVE, 1, 2, axis=-1)[:, :N]
+        music = hp(music, 20, 2)                        # tanh on asymmetric waves leaves a little DC
+        music[:, i1 - ns(0.005):i1] *= ramp(ns(0.005))[::-1]    # whatever that filter holds, the silence starts from zero
+        music[:, i1:ns(tfh)] = 0.0
+        music[:, f1:] = 0.0
+        music[:, 0] = 0.0
+        return music, sfx
 
 
 # =====================================================================
@@ -1433,129 +1962,135 @@ def k_weight(x):
     return signal.lfilter(b2, a2, signal.lfilter(b1, a1, x, axis=-1), axis=-1)
 
 
-def momentary(x, hop=0.1):
-    y = k_weight(x)
-    p = np.sum(y ** 2, axis=0)
+def _blocks(x, hop=0.1):
+    p = np.sum(k_weight(x) ** 2, axis=0)
     w, h = ns(0.4), ns(hop)
     c = np.concatenate([[0], np.cumsum(p)])
     starts = np.arange(0, len(p) - w + 1, h)
-    ms = (c[starts + w] - c[starts]) / w
-    return starts / SR + 0.4, -0.691 + 10 * np.log10(ms + 1e-20)
+    return starts / SR + 0.4, (c[starts + w] - c[starts]) / w
+
+
+def momentary(x):
+    t, ms = _blocks(x)
+    return t, -0.691 + 10 * np.log10(ms + 1e-20)
 
 
 def integrated(x):
-    y = k_weight(x)
-    p = np.sum(y ** 2, axis=0)
-    w, h = ns(0.4), ns(0.1)
-    c = np.concatenate([[0], np.cumsum(p)])
-    starts = np.arange(0, len(p) - w + 1, h)
-    ms = (c[starts + w] - c[starts]) / w
+    _, ms = _blocks(x)
     lk = -0.691 + 10 * np.log10(ms + 1e-20)
-    g1 = ms[lk > -70]
-    rel = -0.691 + 10 * np.log10(np.mean(g1)) - 10
-    g2 = ms[(lk > -70) & (lk > rel)]
-    return -0.691 + 10 * np.log10(np.mean(g2))
+    rel = -0.691 + 10 * np.log10(np.mean(ms[lk > -70])) - 10
+    return -0.691 + 10 * np.log10(np.mean(ms[(lk > -70) & (lk > rel)]))
 
 
 def true_peak(x):
-    up = signal.resample_poly(x, 4, 1, axis=-1)
-    return 20 * np.log10(np.max(np.abs(up)) + 1e-20)
+    return 20 * np.log10(np.max(np.abs(signal.resample_poly(x, 4, 1, axis=-1))) + 1e-20)
 
 
 def limiter_gain(x, ceiling_db):
-    """Gain envelope (<=1) so that x*g stays under the ceiling at 4x oversampling."""
+    """Gain envelope (<= 1) that keeps x*g under the ceiling at 4x oversampling."""
     up = np.abs(signal.resample_poly(x, 4, 1, axis=-1)).max(axis=0)
     pk = up[: (len(up) // 4) * 4].reshape(-1, 4).max(axis=1)
     pk = np.maximum(pk, np.concatenate([pk[1:], [0]]))
     pk = np.concatenate([pk, np.zeros(x.shape[1] - len(pk))])
-    ceil = db(ceiling_db)
-    need = np.minimum(1.0, ceil / np.maximum(pk, 1e-12))
+    need = np.minimum(1.0, db(ceiling_db) / np.maximum(pk, 1e-12))
     la = ns(LIMITER_LOOKAHEAD)
-    from scipy.ndimage import minimum_filter1d
     held = minimum_filter1d(need, size=la, origin=-(la // 2))   # min over [n, n+la)
-    q = 1.0 - held
     c = np.exp(-1.0 / (LIMITER_RELEASE * SR))
-    nz = np.nonzero(q > 1e-9)[0]
-    out = np.zeros_like(q)
-    if len(nz):
-        ql = q.tolist()
-        o = [0.0] * len(ql)
-        prev = 0.0
-        for i in range(len(ql)):
-            v = prev * c
-            qi = ql[i]
-            if qi > v:
-                v = qi
-            o[i] = v
-            prev = v
-        out = np.array(o)
-    g = 1.0 - out
-    k = np.ones(la) / la
-    g = np.convolve(np.concatenate([np.ones(la - 1), g]), k, mode="valid")  # trailing average (unity before t=0): reaches target by the peak
-    g = np.minimum(g, 1.0)
-    return g
+    o, prev = [], 0.0
+    for qi in (1.0 - held).tolist():                            # instant attack, exponential release
+        prev = max(prev * c, qi)
+        o.append(prev)
+    g = 1.0 - np.array(o)
+    # trailing average over the look-ahead, so the gain is down by the time the peak arrives;
+    # seeded with the first value: a cut that opens on a hit is limited from its first sample
+    g = np.convolve(np.concatenate([np.full(la - 1, g[0]), g]), np.ones(la) / la, mode="valid")
+    return np.minimum(g, 1.0)
 
 
 def write_wav24(path, x):
     x = np.clip(x, -1.0, 1.0 - 2 ** -23)
     q = np.ascontiguousarray(np.round(x.T * (2 ** 23)).astype("<i4"))
-    b = q.view(np.uint8).reshape(-1, 4)[:, :3].tobytes()
     with wave.open(path, "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(3)
         w.setframerate(SR)
-        w.writeframes(b)
+        w.writeframes(q.view(np.uint8).reshape(-1, 4)[:, :3].tobytes())
+
+
+def render_cut(name):
+    t0 = time.time()
+    sc = Score(name)
+    getattr(sc, "arrange_" + name)()
+    sc.check_coverage()
+    print(f"  arranged: {len(sc.mx.events)} cue events, {len(sc.kicks)} kicks ({time.time() - t0:.1f} s)")
+    music, sfx = sc.mixdown()
+    C = sc.C.d
+    pre = music + sfx
+    print(f"  pre-master: peak {20 * np.log10(np.abs(pre).max()):.2f} dBFS, {integrated(pre):.2f} LUFS "
+          f"(music {integrated(music):.2f}, sfx {integrated(sfx):.2f}) ({time.time() - t0:.1f} s)")
+    G = db(TARGET_LUFS - integrated(pre))
+    for it in range(8):
+        g = limiter_gain(pre * G, CEILING_DBTP)
+        li = integrated(pre * G * g)
+        print(f"  master {it}: gain {20 * np.log10(G):+.2f} dB -> {li:.2f} LUFS, max GR {-20 * np.log10(g.min()):.2f} dB")
+        if abs(TARGET_LUFS - li) < 0.02:
+            break
+        G *= db((TARGET_LUFS - li) * 1.1)
+    gain = G * g
+    gr = -20 * np.log10(g[: ns(C["end"])])
+    top = np.argsort(gr)[::-1]
+    worst = []
+    for i in top:                                               # the five deepest, 0.25 s apart
+        if all(abs(i - j) > SR // 4 for j in worst):
+            worst.append(int(i))
+        if len(worst) == 5:
+            break
+    print(f"  limiter: over 1 dB {100 * np.mean(gr > 1):.1f} % of the time, over 3 dB {100 * np.mean(gr > 3):.1f} %; deepest "
+          + ", ".join(f"{gr[i]:.1f} dB @ {i / SR:.2f} s" for i in worst))
+    fh = ns(C["final_hit"])
+    print("  limiter after the final hit: " + ", ".join(f"{gr[fh + ns(d / 1000)]:.1f} dB @ +{d} ms" for d in (5, 20, 50, 100, 200, 400, 800)))
+    music_o, sfx_o = music * gain, sfx * gain
+    mix = music_o + sfx_o
+    z0, z1, ze = ns(C["silence"]), ns(C["final_hit"]), ns(C["end"])
+    for st in (mix, music_o, sfx_o):
+        st[:, z0:z1] = 0.0
+        st[:, ze:] = 0.0
+    tm, mm = momentary(mix)
+    hit = lambda t: mm[(tm >= t) & (tm <= t + 1.2)].max()
+    out = (tm < C["final_hit"]) | (tm > C["final_hit"] + 1.2)
+    print(f"  final: {integrated(mix):.2f} LUFS, true peak {true_peak(mix):.2f} dBTP, sample peak {20 * np.log10(np.abs(mix).max()):.2f} dBFS")
+    print(f"  momentary max: final hit {hit(C['final_hit']):.2f}, logo lock {hit(C['logo_lock']):.2f}, "
+          f"elsewhere {mm[out].max():.2f} @ {tm[out][np.argmax(mm[out])]:.1f} s")
+    write_wav24(os.path.join(OUT_DIR, f"score-{name}.wav"), mix)
+    write_wav24(os.path.join(OUT_DIR, "stems", f"{name}-music.wav"), music_o)
+    write_wav24(os.path.join(OUT_DIR, "stems", f"{name}-sfx.wav"), sfx_o)
+    meta = dict(cut=name, composition=CUTS[name], sr=SR, duration=sc.dur, bpm=BPM, seed=SEED,
+                master_gain_db=round(20 * np.log10(G), 3), max_gain_reduction_db=round(float(-20 * np.log10(g.min())), 3),
+                internal_lufs=round(float(integrated(mix)), 3), dip=dict(length=DIP_LEN, db=DIP_DB, before=sorted(sc.dips)),
+                harmony=sc.harmony, cues=C, events=sorted(sc.mx.events, key=lambda e: (e["t"], e["cue"], e["stem"])))
+    with open(os.path.join(OUT_DIR, f"events-{name}.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1)
+    print(f"  wrote score-{name}.wav, stems/{name}-music.wav, stems/{name}-sfx.wav, events-{name}.json ({time.time() - t0:.1f} s)")
 
 
 def main():
-    t0 = time.time()
-    print("rendering ...")
-    music, sfx, events = render()
-    h = ns(HEAD)  # the film starts at HEAD: drop the lead-in, keep cue times absolute
-    music, sfx = music[:, h:], sfx[:, h:]
-    pre = music + sfx
-    print(f"  pre-master peak {20*np.log10(np.abs(pre).max()):.2f} dBFS, LUFS {integrated(pre):.2f}")
-    G = db(TARGET_LUFS - integrated(pre))
-    for it in range(6):
-        g = limiter_gain(pre * G, CEILING_DBTP)
-        mix = pre * G * g
-        li = integrated(mix)
-        err = TARGET_LUFS - li
-        print(f"  iter {it}: gain {20*np.log10(G):+.2f} dB -> {li:.2f} LUFS, max GR {-20*np.log10(g.min()):.2f} dB")
-        if abs(err) < 0.03:
-            break
-        G *= db(err * 1.1)
-    gain = G * g
-    music_o, sfx_o = music * gain, sfx * gain
-    mix = music_o + sfx_o
-    for st in (mix, music_o, sfx_o):
-        st[:, ns(CUES["silence"]) - h:ns(CUES["final_hit"]) - h] = 0.0
-        st[:, ns(CUES["tail_end"]) - h:] = 0.0
-    print(f"  final: {integrated(mix):.2f} LUFS, true peak {true_peak(mix):.2f} dBTP, sample peak {20*np.log10(np.abs(mix).max()):.2f} dBFS")
-    tm, mm = momentary(mix)
-    tm = tm + HEAD
-    def mmax(a, b):
-        s = (tm >= a) & (tm <= b)
-        return mm[s].max()
-    h16 = mmax(CUES["logo_lock"], CUES["logo_lock"] + 1.2)
-    h64 = mmax(CUES["final_hit"], CUES["final_hit"] + 1.2)
-    outside = (tm < CUES["logo_lock"]) | ((tm > CUES["logo_lock"] + 1.2) & (tm < CUES["final_hit"])) | (tm > CUES["final_hit"] + 1.2)
-    o_max = mm[outside].max()
-    o_at = tm[outside][np.argmax(mm[outside])]
-    intro = mmax(HEAD + 0.4, CUES["ignition"])
-    print(f"  momentary: hit16 {h16:.2f}, hit64 {h64:.2f}, max elsewhere {o_max:.2f} @ {o_at:.1f}s, intro max {intro:.2f}")
-    if not (o_max < min(h16, h64)):
-        print("  WARNING: loudness shape: a non-hit moment is as loud as a hit")
-    write_wav24(os.path.join(OUT_DIR, "score.wav"), mix)
+    ap = argparse.ArgumentParser(description="Render the omalearn 2.0.0 intro scores (cue times from notes/cuts.json).")
+    ap.add_argument("--cut", choices=[*CUTS, "all"], default="all", help="which cut to render (default: all)")
+    cut = ap.parse_args().cut
     os.makedirs(os.path.join(OUT_DIR, "stems"), exist_ok=True)
-    write_wav24(os.path.join(OUT_DIR, "stems", "music.wav"), music_o)
-    write_wav24(os.path.join(OUT_DIR, "stems", "sfx.wav"), sfx_o)
-    meta = dict(sr=SR, duration=DUR - HEAD, head=HEAD, master_gain_db=round(20 * np.log10(G), 3),
-                max_gain_reduction_db=round(float(-20 * np.log10(g.min())), 3),
-                internal_lufs=round(float(integrated(mix)), 3), cues=CUES, events=sorted(events, key=lambda e: e["t"]))
-    with open(os.path.join(OUT_DIR, "events.json"), "w") as f:
-        json.dump(meta, f, indent=1)
-    print(f"done in {time.time() - t0:.1f} s")
+    if cut != "all":
+        print(f"rendering {cut} ...")
+        render_cut(cut)
+        return
+    # both cuts side by side, each in its own process
+    procs = [(c, subprocess.Popen([sys.executable, os.path.abspath(__file__), "--cut", c],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for c in CUTS]
+    bad = False
+    for c, p in procs:
+        out, _ = p.communicate()
+        print(out.rstrip())
+        bad = bad or p.returncode != 0
+    sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":

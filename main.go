@@ -22,7 +22,7 @@ import (
 //go:embed lessons
 var lessonsFS embed.FS
 
-var version = "0.2.0"
+var version = "2.0.0"
 
 // options are the parsed command-line flags.
 type options struct {
@@ -115,6 +115,7 @@ func main() {
 	}
 	st := progress.Load()
 	app := ui.New(cur, st, ui.Config{Version: version, Intro: o.intro, Name: os.Getenv("USER")})
+	defer app.Close()
 	if _, err := tea.NewProgram(app).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "omalearn:", err)
 		os.Exit(1)
@@ -142,13 +143,38 @@ func runCheck(cur *lesson.Curriculum, loadErr error, explore bool, only string) 
 	os.Setenv("XDG_CACHE_HOME", tmp)
 
 	nLessons, nSteps, nCmds := 0, 0, 0
+	nQuizzes, nQuizWhys := 0, 0
+	answerEqExamples := 0
 	for _, t := range cur.Tracks {
 		for _, l := range t.Lessons {
 			nLessons++
 			nSteps += len(l.Steps)
 			nCmds += len(l.Cmds)
+			for i := range l.Steps {
+				if l.Steps[i].Kind == "quiz" {
+					nQuizzes++
+					if len(l.Steps[i].Why) > 0 {
+						nQuizWhys++
+					}
+				}
+			}
 			if only != "" && !strings.Contains(l.ID, only) {
 				continue
+			}
+			if len(l.Steps) > 0 {
+				s0 := &l.Steps[0]
+				if s0.Kind == "quiz" {
+					fmt.Printf("WARN %s step 1: starts with a quiz\n", l.ID)
+				}
+				if s0.Kind != "explore" && strings.TrimSpace(s0.Note) == "" {
+					fmt.Printf("WARN %s step 1: neither explore nor has a note\n", l.ID)
+				}
+			}
+			cmdExamples := make(map[string]bool, len(l.Cmds))
+			for _, c := range l.Cmds {
+				if ex := lesson.NormalizeCmd(c.Example); ex != "" {
+					cmdExamples[ex] = true
+				}
 			}
 			box, err := sandbox.Open(l.ID)
 			if err != nil {
@@ -162,6 +188,12 @@ func runCheck(cur *lesson.Curriculum, loadErr error, explore bool, only string) 
 			}
 			for i := range l.Steps {
 				s := &l.Steps[i]
+				if ans := lesson.NormalizeCmd(s.Answer); ans != "" && cmdExamples[ans] {
+					answerEqExamples++
+					if only != "" {
+						fmt.Printf("WARN %s step %d: answer equals a cmd.example in the same lesson (%q)\n", l.ID, i+1, ans)
+					}
+				}
 				switch s.Kind {
 				case "do":
 					for _, c := range s.Setup {
@@ -188,7 +220,7 @@ func runCheck(cur *lesson.Curriculum, loadErr error, explore bool, only string) 
 						fmt.Printf("WARN %s step %d: explore command may not be read-only: %s\n", l.ID, i+1, s.Command)
 					}
 					if explore {
-						out, err := sandbox.Explore(s.Command, 80)
+						out, err := sandbox.Explore(s.Command, 76)
 						switch {
 						case err != nil && (strings.Contains(err.Error(), "timed out") || strings.Contains(err.Error(), "127")):
 							bad(i, "explore %q: %v", s.Command, err)
@@ -200,7 +232,10 @@ func runCheck(cur *lesson.Curriculum, loadErr error, explore bool, only string) 
 			}
 		}
 	}
-	fmt.Printf("%d tracks, %d lessons, %d steps, %d cheat-sheet commands — %d failure(s)\n", len(cur.Tracks), nLessons, nSteps, nCmds, fails)
+	if only == "" && answerEqExamples > 0 {
+		fmt.Printf("WARN %d step(s) have an answer equal to a cmd.example in the same lesson (run with --only <id> to list)\n", answerEqExamples)
+	}
+	fmt.Printf("%d tracks, %d lessons, %d steps, %d cheat-sheet commands, %d/%d quiz whys — %d failure(s)\n", len(cur.Tracks), nLessons, nSteps, nCmds, nQuizWhys, nQuizzes, fails)
 	if fails > 0 {
 		return 1
 	}

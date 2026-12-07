@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"omalearn/internal/lesson"
 	"omalearn/internal/theme"
 )
@@ -109,5 +111,57 @@ func TestSprintable(t *testing.T) {
 		if got := sprintable(k.line, k.cmd, k.usage); got != k.ok {
 			t.Errorf("sprintable(%q, usage=%v) = %v", k.line, k.usage, got)
 		}
+	}
+}
+
+func TestSprintPolish(t *testing.T) {
+	g := New("sprint", theme.Fallback, nil, 0, 1)
+	var cues []string
+	SetSound(g, func(c string) { cues = append(cues, c) })
+	d := startPlay(t, g)
+	cues = nil
+	sp := d.c.g.(*sprint)
+	sp.cur = sprintItem{
+		text: "find /var/log/journal -name '*.journal' -type f -ls!", // 52 chars
+		cmd:  &lesson.Cmd{Name: "find", Desc: "search for files in a directory hierarchy and evaluate expressions across many wrapped lines"},
+	}
+	// Wrong char emits "miss", completing emits "hit", HUD shows done N.
+	d.key("z")
+	if len(cues) != 1 || cues[0] != "miss" {
+		t.Fatalf("typo cues = %v, want [miss]", cues)
+	}
+	d.key("ctrl+u")
+	// Type 52 chars + 4 overtyped wrong chars at w=60: scrolls with ‹ and stays 60 wide.
+	for _, r := range sp.cur.text[:51] {
+		d.key(keyName(r))
+	}
+	for range 5 {
+		d.key("x") // 1 wrong at pos 51 + 4 overtype chars (56 total + cursor = 57 > 54)
+	}
+	v := checkView(t, g, 60, 18, "sprint long overtype")
+	plain := ansi.Strip(v)
+	if !strings.Contains(plain, "done 0") {
+		t.Fatalf("HUD missing done count:\n%s", plain)
+	}
+	if !strings.Contains(plain, "‹") {
+		t.Fatalf("expected horizontal scroll indicator at w=60:\n%s", plain)
+	}
+	// Wrapped info continuation line keeps ANSI styling (doesn't revert to unstyled default).
+	for _, line := range strings.Split(v, "\n") {
+		if strings.Contains(ansi.Strip(line), "evaluate expressions") && !strings.Contains(line, "\x1b[") {
+			t.Fatalf("wrapped info line lost styling: %q", line)
+		}
+	}
+	// Complete command -> emits "hit" and HUD increments to done 1.
+	cues = nil
+	d.key("ctrl+u")
+	for _, r := range sp.cur.text {
+		d.key(keyName(r))
+	}
+	if sp.completed != 1 || len(cues) != 1 || cues[0] != "hit" {
+		t.Fatalf("complete: completed=%d cues=%v, want 1 [hit]", sp.completed, cues)
+	}
+	if plain := ansi.Strip(checkView(t, g, 60, 18, "sprint done 1")); !strings.Contains(plain, "done 1") {
+		t.Fatalf("HUD missing done 1:\n%s", plain)
 	}
 }

@@ -15,11 +15,10 @@ import (
 )
 
 type sty struct {
-	p                                               theme.Palette
-	fg, dim, muted, subtle, accent, bg, sel, panel  color.Color
-	red, green, yellow, orange, cyan, blue, magenta color.Color
-	ink                                             color.Color   // text on the selection highlight
-	onSel                                           theme.Palette // Readable() against the selection
+	fg, dim, muted, subtle, rail, accent, bg, sel, panel color.Color
+	red, green, yellow, orange, cyan, blue, magenta      color.Color
+	ink                                                  color.Color   // text on the selection highlight
+	onSel                                                theme.Palette // Readable() against the selection
 }
 
 // Minimum contrast ratios (WCAG formula): colours against the background,
@@ -35,10 +34,11 @@ func newSty(p theme.Palette) sty {
 	// those toward the foreground until they are readable. Muted stays as
 	// it is for rules and borders; text uses subtle.
 	rd := func(hex string) color.Color { return c(p.Readable(hex, minColor)) }
-	s := sty{p: p,
-		fg: c(p.Foreground), dim: c(p.Readable(p.DimForeground, theme.MinSubtle)),
-		muted: c(p.Muted), subtle: c(p.Subtle()), accent: rd(p.Accent),
-		bg: c(p.Background), sel: c(p.Selection), panel: c(p.LightBg),
+	fg, bg := c(p.Foreground), c(p.Background)
+	s := sty{
+		fg: fg, dim: c(p.Readable(p.DimForeground, theme.MinSubtle)),
+		muted: c(p.Muted), subtle: c(p.Subtle()), rail: blend(fg, bg, 0.55), accent: rd(p.Accent),
+		bg: bg, sel: c(p.Selection), panel: c(p.LightBg),
 		red: rd(p.Red), green: rd(p.Green), yellow: rd(p.Yellow), orange: rd(p.Orange),
 		cyan: rd(p.Cyan), blue: rd(p.Blue), magenta: rd(p.Magenta),
 	}
@@ -72,20 +72,40 @@ func (s sty) on(bg color.Color) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(s.bg).Background(bg).Bold(true)
 }
 
-// keysFit is keys trimmed to width w: first the separators tighten, then
-// middle hints are dropped so the last pair (usually esc) survives.
+// button renders a selectable button pill, active (accent badge) or inactive
+// (ink on selection surface, guaranteed readable on light and dark themes).
+func (s sty) button(label string, active bool) string {
+	if active {
+		return s.on(s.accent).Render(" ▸ " + label + " ")
+	}
+	return lipgloss.NewStyle().Foreground(s.ink).Background(s.sel).Render(" " + label + " ")
+}
+
+// buttonRow lays out selectable buttons horizontally when they fit in w,
+// falling back to stacked rows on very narrow terminals.
+func (s sty) buttonRow(w int, labels []string, sel int) []string {
+	btns := make([]string, len(labels))
+	for i, l := range labels {
+		btns[i] = s.button(l, i == sel)
+	}
+	for _, sep := range []string{"  ", " "} {
+		if row := strings.Join(btns, sep); lipgloss.Width(row) <= w {
+			return []string{row}
+		}
+	}
+	return btns
+}
+
+// keysFit renders key hints joined by " · ", dropping middle hints as needed
+// so the last pair (usually esc) survives.
 func (s sty) keysFit(w int, pairs ...string) string {
 	for {
-		for _, sep := range []string{"  ·  ", " · "} {
-			if k := s.keysSep(sep, pairs...); lipgloss.Width(k) <= w || len(pairs) <= 2 {
-				return k
-			}
+		if k := s.keysSep(" · ", pairs...); lipgloss.Width(k) <= w || len(pairs) <= 2 {
+			return k
 		}
 		pairs = append(pairs[:len(pairs)-4:len(pairs)-4], pairs[len(pairs)-2:]...)
 	}
 }
-
-func (s sty) keys(pairs ...string) string { return s.keysSep("  ·  ", pairs...) }
 
 func (s sty) keysSep(sep string, pairs ...string) string {
 	var parts []string
@@ -95,14 +115,15 @@ func (s sty) keysSep(sep string, pairs ...string) string {
 	return strings.Join(parts, s.c(s.subtle).Render(sep))
 }
 
-// bar is a thin gauge of width w.
+// bar is a thin gauge of width w that reads without colour: "━" filled in col,
+// "─" in s.rail for the remainder.
 func (s sty) bar(w int, frac float64, col color.Color) string {
 	if w <= 0 {
 		return ""
 	}
 	frac = min(max(frac, 0), 1)
 	n := int(frac*float64(w) + 0.5)
-	return s.c(col).Render(strings.Repeat("━", n)) + s.c(s.sel).Render(strings.Repeat("━", w-n))
+	return s.c(col).Render(strings.Repeat("━", n)) + s.c(s.rail).Render(strings.Repeat("─", w-n))
 }
 
 // meter is a chunky gauge with eighth-block resolution.
@@ -177,10 +198,6 @@ func spread(left, right string, w int) string {
 		lw = lipgloss.Width(left)
 	}
 	return left + strings.Repeat(" ", max(0, w-lw-rw)) + right
-}
-
-func center(l string, w int) string {
-	return strings.Repeat(" ", max(0, (w-lipgloss.Width(l))/2)) + l
 }
 
 // centerBlock centres a block vertically in w×h and horizontally as one

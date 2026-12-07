@@ -42,13 +42,19 @@ choices = [
   "A backup copy of nvme0n1",
 ]
 correct = 1
+why = [
+  "NVMe controllers count from 0, so nvme0 is the first controller, not #2.",
+  "",
+  "n1 marks namespace 1; namespace 2 would be named nvme0n2, not p2.",
+  "The kernel never auto-creates backup block devices with a p2 suffix.",
+]
 explain = "`nvme0n1` is NVMe controller 0, namespace 1: the first NVMe drive. `p2` is partition 2. SATA and USB drives are named `sda`, `sdb`, … with partitions `sda1`, `sda2`."
 
 [[step]]
 kind = "explore"
 prompt = "Show the same devices with their filesystem types and free space."
 command = "lsblk -f"
-explain = "`vfat` is the small boot partition the firmware reads. `crypto_LUKS` is an encrypted container: the device inside it, often called `root`, holds the real filesystem, usually `btrfs` on Omarchy. The UUID is how `/etc/fstab` finds each filesystem."
+explain = "`vfat` is the firmware boot partition; `crypto_LUKS` is an encrypted volume holding the real filesystem (usually `btrfs`). `/etc/fstab` mounts by UUID."
 
 [[step]]
 kind = "explore"
@@ -66,11 +72,18 @@ choices = [
   "Backups created by the installer",
 ]
 correct = 1
-explain = "Subvolumes can be snapshotted separately. Omarchy's snapper config `root` snapshots only `/` (`@`), so rolling the system back leaves your files in `/home` and the logs alone. They share one pool of space, which is why `df` shows them with identical numbers."
+why = [
+  "All three live inside one /dev/mapper/root volume, not separate partitions.",
+  "",
+  "They are real mounts from /dev/mapper/root, unrelated to /boot or symlinks.",
+  "They are your live mounted roots (/ and /home), not static backup copies.",
+]
+explain = "Subvolumes snapshot independently: Omarchy's `root` snapper snapshots `/` (`@`), keeping `/home` untouched on rollback. They share one pool, so `df` matches."
 
 [[step]]
 kind = "do"
 prompt = "Find out which mount your practice home directory belongs to, using `findmnt`."
+note = "`findmnt` inspects mounts: `--real` lists on-disk filesystems, `-T PATH` finds which mount owns PATH. `lsblk -o COL,...` picks columns."
 hint = "`findmnt -T PATH` (*target*) shows the mount that holds PATH."
 answer = "findmnt -T ~"
 explain = "In the sandbox your home is a separate mount at `/home/learner`. On your real system `findmnt -T ~` shows `/home` and its subvolume."

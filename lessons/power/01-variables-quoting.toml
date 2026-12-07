@@ -32,12 +32,13 @@ example = "printenv PATH"
 [[step]]
 kind = "do"
 prompt = "In one command line, store `Omarchy` in a variable called `name`, then print `Hello, Omarchy` using it."
+note = "Assign `name=value` (**no spaces** around `=`), read `$name`. Plain vars stay in this shell; `export` passes them to child commands."
 hint = "`name=Omarchy; echo \"Hello, $name\"`. No spaces around `=`."
 answer = "name=Omarchy; echo \"Hello, $name\""
 explain = "`;` runs the two commands in order in the same shell, so `echo` sees the variable. Here each command line starts a fresh shell, so a plain variable would be gone on the next line."
 [[step.check]]
 type = "command_regex"
-pattern = '\bname=Omarchy\b'
+pattern = '''\bname=(Omarchy\b|"Omarchy"|'Omarchy')'''
 [[step.check]]
 type = "command_regex"
 pattern = '\$\{?name\b'
@@ -55,6 +56,12 @@ choices = [
   "It sets `name` to ` Omarchy` with a leading space.",
 ]
 correct = 1
+why = [
+  "Shell assignments allow no spaces around =, so bash won't assign name.",
+  "",
+  "String comparison needs [ ... ] or [[ ... ]]; bare = does not compare.",
+  "Unquoted spaces split words; a leading space value would need quotes.",
+]
 explain = "An assignment must be one word. With spaces, the first word is read as a command name."
 
 [[step]]
@@ -65,7 +72,7 @@ answer = "export PROJECT=omalearn && printenv PROJECT"
 explain = "`printenv` is a separate program, so it only sees what was exported. A plain `PROJECT=omalearn` would print nothing."
 [[step.check]]
 type = "command_regex"
-pattern = '\bexport PROJECT=omalearn\b'
+pattern = '''(\bexport\s+PROJECT=(omalearn\b|"omalearn"|'omalearn')|\bPROJECT=(omalearn\b|"omalearn"|'omalearn').*\bexport\s+PROJECT\b)'''
 [[step.check]]
 type = "output_regex"
 pattern = '(?m)^omalearn$'
@@ -103,6 +110,12 @@ choices = [
   "`echo \"You are in pwd()\"`",
 ]
 correct = 1
+why = [
+  "Single quotes disable all expansion, so it prints literal $(pwd).",
+  "",
+  "Plain pwd is just text passed to echo, so it prints literal pwd.",
+  "Bash has no pwd() call syntax inside strings; it prints literal pwd().",
+]
 explain = "`$( )` runs a command and drops its output into the line. It works inside double quotes, not inside single quotes. Quoting the result also keeps names with spaces in one piece."
 
 [[step]]

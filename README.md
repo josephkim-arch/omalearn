@@ -7,20 +7,20 @@
   <img src="docs/media/wordmark-light.svg" width="600" alt="omalearn">
 </picture>
 
-### Learn the Omarchy command line by doing it.
+### Learn Omarchy & the Linux CLI — with DHH.
 
 A terminal tutor for [Omarchy](https://omarchy.org). Real commands in a safe sandbox,<br>
-quizzes that explain why, an arcade, and a small robot named Oma who believes in you.
+quizzes that explain why, an arcade, 8-bit chiptune sound effects, and DHH cheering you on.
 
 <br>
 
-<a href="https://github.com/josephkim-arch/omalearn/releases/download/v0.2.0/omalearn-intro.mp4"><img src="docs/media/demo.webp" width="880" alt="omalearn in motion: the boot sequence, Oma, a lesson, the arcade, easter eggs and live theme switching"></a>
+<a href="https://github.com/josephkim-arch/omalearn/releases/download/v2.0.0/omalearn-v2-github.mp4"><img src="docs/media/demo.webp" width="880" alt="omalearn in motion: the boot sequence, DHH, a lesson, the arcade, easter eggs and live theme switching"></a>
 
-<sub>Highlights. The full intro, with sound (66 s): <a href="https://github.com/josephkim-arch/omalearn/releases/download/v0.2.0/omalearn-intro.mp4">omalearn-intro.mp4</a></sub>
+<sub>Highlights. The full intro, with sound (56 s): <a href="https://github.com/josephkim-arch/omalearn/releases/download/v2.0.0/omalearn-v2-github.mp4">omalearn-v2-github.mp4</a></sub>
 
 <br>
 
-**13** tracks &nbsp;·&nbsp; **53** lessons &nbsp;·&nbsp; **382** hands-on steps &nbsp;·&nbsp; **4** arcade games &nbsp;·&nbsp; **41** achievements &nbsp;·&nbsp; **30** easter eggs
+**13** tracks &nbsp;·&nbsp; **53** lessons &nbsp;·&nbsp; **368** hands-on steps &nbsp;·&nbsp; **174** commands &nbsp;·&nbsp; **4** arcade games &nbsp;·&nbsp; **30** easter eggs
 
 <br>
 
@@ -29,7 +29,7 @@ quizzes that explain why, an arcade, and a small robot named Oma who believes in
 Omarchy gives you a beautiful desktop and a terminal. omalearn teaches you what to type in it, from `ls` to `systemctl`, `hyprctl` and `git`, by having you type it. Every practice step runs your command for real, in a throwaway sandbox, and checks the result.
 
 <p align="center">
-  <img src="docs/media/home.webp" width="880" alt="The omalearn home screen: the OMALEARN logo, Oma, the thirteen tracks and the lessons of the selected track">
+  <img src="docs/media/home.webp" width="880" alt="The omalearn home screen with the OMALEARN logo, DHH, and the learning path">
 </p>
 
 ## Install
@@ -49,12 +49,27 @@ The installer builds `~/.local/bin/omalearn` and adds an app-launcher entry (`--
 ### Learn by doing
 
 <p align="center">
-  <img src="docs/media/lesson.webp" width="880" alt="A lesson: the explanation and steps on the left, the sandbox shell on the right with two checks passed, a x3 combo in the header">
+  <img src="docs/media/lesson.webp" width="880" alt="An omalearn lesson with a practice step running commands in the safe sandbox shell">
 </p>
 
-Each lesson mixes five kinds of step: **read**, **explore** (real output from your own system), **practice** (type it in the sandbox; checks run after every command), **type the command**, and **quizzes** that explain the answer. Mistakes are free: the sandbox is a throwaway home with no network and no root, and <kbd>alt</kbd>+<kbd>r</kbd> resets it.
+Lessons open straight onto step 1 on a centred, compact stage (`<= 80×28`): a heavy **Question** box fixed above a light **Answer / Practice shell** box, with the progress rail directly above and DHH as an in-card chip. Each lesson mixes four hands-on step kinds: **explore** (read-only output from your own system), **practice** (type it in the sandbox; checks run after every command), **type the command**, and **quizzes** where all **81** quizzes explain both why the right answer works and why each wrong pick is wrong.
 
-What you learn comes back in spaced-repetition **review**. A **daily challenge** picks one step you've learned for +30 XP, and <kbd>/</kbd> opens a searchable **cheat sheet** of every command you've met.
+- **Real practice shell.** Mistake-free throwaway home with no network and no root. Supports **`Ctrl+R` reverse history search** (`ctrl+r` older, `enter` run, `esc` edit, `ctrl+g`/`ctrl+c` cancel), **sandboxed Tab completion** for both command names and file paths (press <kbd>Tab</kbd> again to list matches), `↑↓` history, <kbd>ctrl</kbd>+<kbd>l</kbd> to clear, and <kbd>alt</kbd>+<kbd>r</kbd> to reset the sandbox. The shell's keys stay on screen, right above the footer.
+- **Spoiler-free diagnostics.** Exploring the sandbox (`ls`, `pwd`, `cat`) never counts as a miss, and failed checks explain what didn't match without giving away the answer.
+- **On-demand Guide & 174-command search.** Press <kbd>alt</kbd>+<kbd>g</kbd> (<kbd>F6</kbd>) to open the lesson Guide (Briefing, Commands, Steps, Keys) inside the same card frame, or <kbd>alt</kbd>+<kbd>/</kbd> (<kbd>F7</kbd>) to search all **174** commands across the curriculum without leaving your step.
+- **Spaced-repetition Review.** Top-anchored Leitner cards reschedule missed items in the same session, explain wrong quiz picks, give **one gentle retry** on near-miss spelling typos on type cards, and let you **Practice ahead** when you're caught up.
+- **Daily challenge & Cheat Sheet.** A **daily challenge** picks one step you've learned each day. Press <kbd>/</kbd> on Home for the **Cheat Sheet**: exact command names rank first, <kbd>enter</kbd> jumps straight to the step that teaches that command, and <kbd>shift</kbd>+<kbd>enter</kbd> starts any lesson fresh.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/tracks.webp" alt="The Learning Path: the 13 tracks on the left, the four lessons of Pipes &amp; Redirection on the right"></td>
+    <td width="50%"><img src="docs/media/review.webp" alt="A review card answered on the second try: Box 1 to 2, next review in 3 days, with DHH beside it"></td>
+  </tr>
+  <tr>
+    <td><b>Learning Path</b><br><sub>13 tracks, 53 lessons. Pick up where you left off, or start any lesson fresh.</sub></td>
+    <td><b>Review</b><br><sub>A typo gets one more try. A right answer moves the card up a Leitner box.</sub></td>
+  </tr>
+</table>
 
 <details>
 <summary><b>The 13 tracks</b></summary>
@@ -101,18 +116,13 @@ Four arcade games, built from the commands you've met.
   </tr>
 </table>
 
-### Level up
+### Easter eggs
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/media/trophies.webp" alt="Trophies: badges with dates, level and rank, stats and arcade best scores"></td>
-    <td width="50%"><img src="docs/media/sl.webp" alt="An easter egg: the sl steam train, with Oma riding along"></td>
-  </tr>
-  <tr>
-    <td><b>Trophies</b><br><sub>XP, levels and ranks from Tourist to Arch Wizard, a daily streak, combos for clean solves, and 41 achievements (some secret).</sub></td>
-    <td><b>Easter eggs</b><br><sub>Thirty of them, hidden in the practice shell. Try the classics.</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/media/sl.webp" width="520" alt="An easter egg: the sl steam train, with DHH riding along">
+</p>
+
+Thirty easter eggs are hidden in the practice shell. Try the classics.
 
 ### Lives in your theme
 
@@ -132,15 +142,15 @@ The footer always lists the keys that work right now.
 
 | Screen | Keys |
 |---|---|
-| Home | `↑↓` move, `→`/`enter` open, `c` continue, `r` review, `d` daily challenge, `a` arcade, `t` trophies, `/` cheat sheet, `o` options, `q` quit |
-| Lesson | `enter` run (practice), check (type), continue; on a lesson's intro the first `enter` scrolls to step 1; on a read/explore step with an explanation the first `enter` shows it, the next moves on. Quiz: `↑↓`/`1-9` choose, `enter` pick. Shell: `tab` complete, `↑↓` history, `ctrl+l` clear, `ctrl+c` stop the running command. `alt+h` hint, `alt+a` answer, `alt+r` reset sandbox, `alt+←→` step, `pgup/pgdn` scroll, `esc` home |
-| Review | `↑↓`/`1-9` choose, `enter` pick, then `enter` next card; type cards: `enter` check, `alt+a` give up; `esc` home |
-| Cheat sheet | type to search, `↑↓` select, `enter` open the lesson, `esc` clear the search, then home |
-| Arcade | `↑↓` select, `enter` or `1-4` play, `esc` home (in a game, `esc` quits it: a quit round keeps no score or XP) |
-| Trophies | `↑↓`/`pgup/pgdn` scroll, `tab` switch badges/stats, `esc` home |
-| Options | `↑↓` select, `←→` change, `p` play the intro, `esc` home |
+| Home (Main Menu) | `↑↓`/`tab` move, `enter`/`→` open, `shift+enter` start fresh (on Learn), `c` continue, `d` daily challenge, `r` review, `a` arcade, `/` cheat sheet, `o` options, `q` quit |
+| Learning Path | `↑↓` move, `←`/`→`/`tab` switch tracks and lessons, `enter` open (inline Continue / Start fresh chooser for in-progress lessons), `shift+enter` start fresh, `esc` home |
+| Lesson | Each step splits into a heavy Question box over a light Answer/Shell box (`<= 80×28`); `enter` does what its button says (run, check, got it, next). Quiz: `↑↓`/`1-9` choose. Shell: `tab` completes command names & paths (press again to list), `↑↓` history, `ctrl+r` reverse history search (`ctrl+r` older, `enter` run, `esc` edit, `ctrl+g`/`ctrl+c` cancel), `ctrl+l` clear, `ctrl+c` stop running command. `alt+g` guide (Briefing, Commands, Steps, Keys), `alt+/` search all 174 commands, `alt+h` hint, `alt+a` answer, `alt+r` reset sandbox, `alt+n`/`alt+p` next/previous step, `shift+enter` (twice) start lesson fresh, `pgup`/`pgdn` scroll text, `shift+↑↓` scroll shell or output, `esc` back |
+| Review | Quiz: `↑↓`/`1-9` choose, `enter` check. Type: `enter` check (near-miss typo gets one gentle retry), `alt+a` show answer. After grading: `↑↓`/`pgup`/`pgdn` scroll explanation, `enter` next card. When caught up: Practice ahead. `esc` home |
+| Cheat sheet | type to search (exact command names ranked first), `↑↓`/`pgup`/`pgdn` select, `enter` jump to that command's step (or continue in-progress lesson), `shift+enter` start fresh, `esc` clear search, then home |
+| Arcade | `↑↓`/`←→` select, `enter` or `1-4` play, `esc` home (during play, `esc` pauses with Resume / Restart / Quit; a quit round keeps no score) |
+| Options | `↑↓` select, `←→`/`enter` change (Intro, Effects, Mascot, Sound), `p` play the intro, `esc` home |
 
-F1–F5 mirror hint, answer, next, previous and reset for terminals that eat `alt`. Any key skips the intro, a celebration or an easter egg animation. `ctrl+c` quits from any screen, except while a practice command runs: then it stops that command, as in a real shell (`esc` also stops it). Below 60×18 a resize note replaces the screen and a running game pauses.
+`F1`–`F7` mirror hint (`alt+h`), answer (`alt+a`), next (`alt+n`), previous (`alt+p`), reset (`alt+r`), guide (`alt+g`), and command search (`alt+/`) for terminals that eat `alt`. Any key skips the intro, a celebration, or an easter egg animation. `ctrl+c` quits from any screen, except while a practice command runs (stops that command, as in a real shell) or while reverse history search is open (cancels the search). Below 60×18 a resize note replaces the screen and a running game pauses.
 
 </details>
 
@@ -151,12 +161,13 @@ F1–F5 mirror hint, answer, next, previous and reset for terminals that eat `al
 | `--version` | print the version |
 | `--check` | validate every lesson (see [`docs/LESSONS.md`](docs/LESSONS.md)) |
 
-The intro plays in full on the very first launch, then as Options says (full, short or off). Effects, celebrations and Oma can be turned off in Options too.
+The intro plays in full on the very first launch, then as Options says (full, short or off). Effects, DHH and chiptune sound effects can be turned off in Options too.
 
 ## Under the hood
 
 - **Sandbox.** Practice steps run in bubblewrap: read-only `/usr` and `/etc`, a throwaway home, no network, no root. Sandboxes live in `~/.cache/omalearn/`.
-- **Progress.** XP, streaks, review cards and settings are saved to `$XDG_STATE_HOME/omalearn/` (default `~/.local/state/omalearn/`). Progress saved under the app's old name (`…/lil/progress.json`) is carried over and left untouched.
+- **Audio.** Pure-Go 8-bit/16-bit chiptune sound effects (SFX-only, no background music) plus beat-synced intro audio streamed via `pw-cat`, `paplay`, or `aplay`. Set `OMALEARN_NO_AUDIO=1` to mute.
+- **Progress.** Completed steps, streaks, Leitner review cards, arcade best scores, easter eggs and settings are saved to `$XDG_STATE_HOME/omalearn/` (default `~/.local/state/omalearn/`). Progress saved under the app's old name (`…/lil/progress.json`) is carried over and left untouched.
 - **Lessons** are TOML files in [`lessons/`](lessons), embedded in the binary. To write one, read [`docs/LESSONS.md`](docs/LESSONS.md), then run `go run . --check`: it runs every answer in a sandbox and every explore command on your machine.
 - **Stack.** Go, [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss). A single binary; practice steps need bubblewrap.
 - **The intro video** is real footage. The app was recorded in tmux, replayed through xterm.js and cut in [Remotion](https://www.remotion.dev); the score is synthesized in Python. Everything is in [`video/`](video).

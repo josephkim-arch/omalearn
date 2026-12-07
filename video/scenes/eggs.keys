@@ -1,15 +1,7 @@
-w 1.5
-k c
-w 2.0
-k Enter
-w 1.6
-t 'sl'
-w 0.3; k Enter; w 9
-t 'cmatrix'
-w 0.3; k Enter; w 6
-t 'fireworks'
-w 0.3; k Enter; w 6
-t 'aquarium'
-w 0.3; k Enter; w 7
-t 'cowsay hello'
-w 0.3; k Enter; w 4
+# easter eggs in the practice shell: sl was found before (no toast over the train),
+# cmatrix and fireworks are found here (toast: N/30), then run once more clean
+egg() { t "$1"; w 0.35; k Enter; mark "$1"; w 0.6; wf 'any key  Skip' 5; wf 'tab complete' 30; mark "$1-end"; w 0.9; }
+wf 'Main Menu'; w 1.2
+k c; wf 'PRACTICE SHELL'; w 1.8
+egg sl; egg cmatrix; egg fireworks; egg cmatrix; egg fireworks
+w 1

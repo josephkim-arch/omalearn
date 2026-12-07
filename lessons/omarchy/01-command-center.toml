@@ -38,6 +38,12 @@ kind = "quiz"
 prompt = "You want to search through every Omarchy command at once, not group by group. What do you run?"
 choices = ["`omarchy commands`", "`omarchy --all`", "`omarchy list`", "`man omarchy`"]
 correct = 0
+why = [
+  "",
+  "--all is not a top-level omarchy flag; it reports an unknown command.",
+  "list is not a top-level subcommand; omarchy reports an unknown command.",
+  "Omarchy ships no man page; man omarchy fails with no manual entry.",
+]
 explain = "`omarchy commands` prints every command with its one-line summary, so `omarchy commands | grep -i wifi` finds what you need. `--json` gives machine-readable output."
 
 [[step]]
@@ -45,6 +51,12 @@ kind = "quiz"
 prompt = "Which program actually runs when you type `omarchy theme set Nord`?"
 choices = ["`/usr/bin/omarchy-theme-set`", "`omarchy-theme`", "A function in `~/.bashrc`", "`hyprctl`"]
 correct = 0
+why = [
+  "",
+  "No omarchy-theme program exists; each action has its own full script.",
+  "omarchy is a standalone dispatcher script, not a ~/.bashrc function.",
+  "hyprctl controls Hyprland itself, not Omarchy's command dispatcher.",
+]
 explain = "The `omarchy` dispatcher joins the words with dashes. Every command's `--help` has a *Binary:* line naming its script, which you can read with `cat $(which omarchy-theme-set)`."
 
 [[step]]

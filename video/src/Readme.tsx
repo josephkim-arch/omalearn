@@ -2,7 +2,7 @@ import React from 'react';
 import { AbsoluteFill } from 'remotion';
 import { Terminal, View } from './components/Terminal';
 import { useFootage } from './lib/footage';
-import { ALL_THEMES } from './Intro';
+import { ALL_THEMES } from './lib/cuts';
 
 // README stills (tools/readme-media.sh): real footage in a clean window on a
 // transparent background, so the image sits well on GitHub light and dark.
@@ -37,13 +37,13 @@ const Tile: React.FC<{ name: string; w: number; h: number }> = ({ name, w, h }) 
   );
 };
 
-// every bundled Omarchy theme, dark to light
+// every stock Omarchy theme, dark to light, row by row (the film's wall order)
 export const ReadmeThemes: React.FC<{ width: number; height: number }> = ({ width, height }) => {
   const cols = 6, gap = 22, pad = 36;
-  const tw = (width - 2 * pad - (cols - 1) * gap) / cols;
+  const tw = Math.floor((width - 2 * pad - (cols - 1) * gap) / cols);
   const th = tw / 1.79;
   return (
-    <AbsoluteFill style={{ background: 'transparent', padding: pad, display: 'flex', flexWrap: 'wrap', gap, alignContent: 'flex-start' }}>
+    <AbsoluteFill style={{ background: 'transparent', padding: pad, display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap, alignContent: 'flex-start' }}>
       {ALL_THEMES.map((n) => <Tile key={n} name={n} w={tw} h={th} />)}
     </AbsoluteFill>
   );

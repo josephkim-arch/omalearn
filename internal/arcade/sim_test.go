@@ -599,6 +599,8 @@ func simQuit(id string, cmds []*lesson.Cmd, seed int64) Result {
 	}
 	d.wait(time.Second)
 	d.key("esc")
+	d.key("left") // Quit in pause menu
+	d.key("enter")
 	return g.Result()
 }
 
@@ -631,6 +633,8 @@ func TestQuitFarm(t *testing.T) {
 	}
 	d, g := solve(1)
 	d.key("esc")
+	d.key("left") // Quit in pause menu
+	d.key("enter")
 	r := g.Result()
 	var st progress.State
 	if _, raw := st.RecordGame(r.Game, r.Score); !r.Quit || raw == 0 || roundXP(r) != 0 {

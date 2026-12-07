@@ -43,6 +43,7 @@ example = "ssh alice@server.local uptime"
 [[step]]
 kind = "do"
 prompt = "`greet.sh` is in your home. Run it with bash, passing `World` as its argument."
+note = "Run any script file with `bash FILE [ARGS...]` (no `+x` needed); inside the script, `$1`, `$2`, … hold its positional arguments."
 hint = "`bash FILE ARG`"
 answer = "bash greet.sh World"
 setup = ["""cat > ~/greet.sh <<'SH'
@@ -66,11 +67,18 @@ choices = [
   "It is required for `$1` to work.",
 ]
 correct = 0
+why = [
+  "",
+  "Ordinary # lines are comments, but #! on line 1 has special meaning.",
+  "Execute permission comes from file mode bits (chmod +x), not file contents.",
+  "Positional args like $1 work whenever bash runs a script, shebang or not.",
+]
 explain = "`#!` is the shebang. `/usr/bin/env bash` finds `bash` in your `PATH`; `#!/bin/bash` hard-codes the path. Without a shebang, what runs the file depends on who starts it."
 
 [[step]]
 kind = "do"
 prompt = "Insert the shebang `#!/usr/bin/env bash` as the first line of `greet.sh`."
+note = "In `sed`, `1i TEXT` inserts `TEXT` before line 1 (`-i` edits in place). Single-quote the script so bash ignores `!`."
 hint = "`sed -i '1i #!/usr/bin/env bash' greet.sh` inserts a line before line 1."
 answer = "sed -i '1i #!/usr/bin/env bash' greet.sh"
 explain = "`1i TEXT` is sed for *insert before line 1*. Single quotes stop bash from treating `!` as history expansion."
@@ -126,6 +134,7 @@ text = "- bob"
 [[step]]
 kind = "do"
 prompt = "Loops work at the prompt too. In one line, create `day1.md`, `day2.md` and `day3.md` with a `for` loop."
+note = "A one-line loop has the form `for VAR in LIST; do COMMAND; done` — reference the current item inside with `$VAR`."
 hint = "`for i in 1 2 3; do touch \"day$i.md\"; done`"
 answer = "for i in 1 2 3; do touch \"day$i.md\"; done"
 explain = "`{1..3}` would generate the list for you: `for i in {1..3}`."
@@ -145,15 +154,30 @@ path = "day3.md"
 [[step]]
 kind = "type"
 prompt = "Download `https://example.com/tools.tar.gz` and save it under its own file name, following any redirects."
+note = "`curl URL` prints a response to stdout; `-L` follows redirects, `-O` saves under the remote filename, `-o FILE` picks a local name."
 hint = "curl's flags for *follow redirects* and *save under the remote name*."
 answer = "curl -LO https://example.com/tools.tar.gz"
-accept = ['^curl (-LO|-OL|-L -O|-O -L) https://example\.com/tools\.tar\.gz$', '^curl -L(o| -o) tools\.tar\.gz https://example\.com/tools\.tar\.gz$', '^curl https://example\.com/tools\.tar\.gz (-LO|-OL|-L -O|-O -L)$']
+accept = [
+  '''^curl (-[sSf]*(L[sSf]*O|O[sSf]*L)[sSf]*|((-[sSf]+|--silent) )?((-L|--location) (-O|--remote-name)|(-O|--remote-name) (-L|--location))( (-[sSf]+|--silent))?) (https://example\.com/tools\.tar\.gz|"https://example\.com/tools\.tar\.gz"|'https://example\.com/tools\.tar\.gz')$''',
+  '''^curl (https://example\.com/tools\.tar\.gz|"https://example\.com/tools\.tar\.gz"|'https://example\.com/tools\.tar\.gz') (-[sSf]*(L[sSf]*O|O[sSf]*L)[sSf]*|((-[sSf]+|--silent) )?((-L|--location) (-O|--remote-name)|(-O|--remote-name) (-L|--location))( (-[sSf]+|--silent))?)$''',
+  '''^curl (-[sSf]*Lo ?|((-[sSf]+|--silent) )?(-[sSf]*L[sSf]*|--location) (-o ?|--output[= ]))(tools\.tar\.gz|"tools\.tar\.gz"|'tools\.tar\.gz') (https://example\.com/tools\.tar\.gz|"https://example\.com/tools\.tar\.gz"|'https://example\.com/tools\.tar\.gz')$''',
+  '''^curl ((-[sSf]+|--silent) )?(-o ?|--output[= ])(tools\.tar\.gz|"tools\.tar\.gz"|'tools\.tar\.gz') (-[sSf]*L[sSf]*|--location) (https://example\.com/tools\.tar\.gz|"https://example\.com/tools\.tar\.gz"|'https://example\.com/tools\.tar\.gz')$''',
+  '''^curl (https://example\.com/tools\.tar\.gz|"https://example\.com/tools\.tar\.gz"|'https://example\.com/tools\.tar\.gz') (-[sSf]*Lo ?|(-[sSf]*L[sSf]*|--location) (-o ?|--output[= ]))(tools\.tar\.gz|"tools\.tar\.gz"|'tools\.tar\.gz')$''',
+  '''^curl (https://example\.com/tools\.tar\.gz|"https://example\.com/tools\.tar\.gz"|'https://example\.com/tools\.tar\.gz') (-o ?|--output[= ])(tools\.tar\.gz|"tools\.tar\.gz"|'tools\.tar\.gz') (-[sSf]*L[sSf]*|--location)$''',
+]
 explain = "Without `-O` curl prints the file to the terminal. `-o NAME` picks a name yourself. Omarchy ships curl; `wget` may not be installed."
 
 [[step]]
 kind = "type"
 prompt = "Challenge: open a shell on `server.local` as user `alice`. Its SSH server listens on port 2222."
+note = "`ssh USER@HOST [CMD]` opens a remote shell (or runs one command); `-p PORT` connects on a non-default port instead of 22."
 hint = "`ssh -p PORT USER@HOST`"
 answer = "ssh -p 2222 alice@server.local"
-accept = ['^ssh -p ?2222 alice@server\.local$', '^ssh alice@server\.local -p ?2222$', '^ssh -p ?2222 -l alice server\.local$']
+accept = [
+  '^ssh -p ?2222 alice@server\.local$',
+  '^ssh alice@server\.local -p ?2222$',
+  '^ssh (-p ?2222 -l ?alice|-l ?alice -p ?2222) server\.local$',
+  '^ssh server\.local (-p ?2222 -l ?alice|-l ?alice -p ?2222)$',
+  '^ssh (-l ?alice server\.local -p ?2222|-p ?2222 server\.local -l ?alice)$',
+]
 explain = "Add a command at the end to run it remotely and return: `ssh -p 2222 alice@server.local uptime`. A `Host` entry in `~/.ssh/config` lets you shorten all of this to `ssh myserver`."

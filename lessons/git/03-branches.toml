@@ -42,6 +42,7 @@ example = "git log --oneline --graph --all"
 [[step]]
 kind = "do"
 prompt = "The repository `app` is in your home. Go into it, then create a branch called `feature` and move onto it, with one git command."
+note = "`git switch BRANCH` switches branches; add `-c` to create and switch in one step. `git merge BRANCH` merges into the current branch."
 hint = "`git switch` has a flag that *creates* the branch first."
 answer = "cd ~/app && git switch -c feature"
 explain = "`git switch -c feature` is short for `git branch feature` followed by `git switch feature`. Older guides use `git checkout -b feature`, which does the same."
@@ -82,7 +83,7 @@ answer = "git branch"
 explain = "`*` marks the current branch. `tweak` was made earlier by someone else; you'll meet it in a moment."
 [[step.check]]
 type = "command_regex"
-pattern = '^git branch( -(v|vv|a|l|-list))*\s*$'
+pattern = '^git branch( (-[val]+|--(all|list|verbose)))*\s*$'
 [[step.check]]
 type = "output_regex"
 pattern = '(?m)^\* feature'
@@ -99,7 +100,7 @@ path = "app/.git/HEAD"
 text = "refs/heads/main"
 [[step.check]]
 type = "command_regex"
-pattern = 'git merge feature'
+pattern = '\bgit merge\b.*\bfeature\b'
 [[step.check]]
 type = "output_contains"
 text = "Fast-forward"
@@ -114,7 +115,13 @@ choices = [
   "Nothing: branches that diverged can't be merged",
 ]
 correct = 0
-explain = "Fast-forward only works when the current branch is an ancestor of the other one. Otherwise git records a merge commit joining both histories. `git merge --no-ff` forces a merge commit even when a fast-forward would do."
+why = [
+  "",
+  "Fast-forward only works when main has no new commits of its own.",
+  "git merge updates the current branch in place; it never makes a new branch.",
+  "Merging diverged branches is Git's core job when edits do not clash.",
+]
+explain = "Fast-forward only works if the current branch hasn't diverged; otherwise git creates a two-parent merge commit. (`--no-ff` always forces one.)"
 
 [[step]]
 kind = "do"
@@ -131,13 +138,14 @@ text = "CONFLICT"
 [[step.check]]
 type = "path_exists"
 path = "app/.git/MERGE_HEAD"
+msg = "No active merge conflict yet — start the merge and leave the conflict unresolved for this step."
 
 [[step]]
 kind = "do"
 prompt = "Challenge: resolve the conflict. `app.txt` must end up as `title: Our App`, `version: 1`, `dark mode` on three lines, with no markers. Then finish the merge."
 hint = "Look with `cat app.txt`. Rewrite it (`printf '...\\n...\\n...\\n' > app.txt` works here; normally you'd use an editor), `git add` it, then `git commit --no-edit` to keep git's merge message."
 answer = "printf 'title: Our App\\nversion: 1\\ndark mode\\n' > app.txt && git add app.txt && git commit --no-edit"
-explain = "`git add` marks the file as resolved; the commit concludes the merge. `git log --oneline --graph` now shows the two lines of history joining. A plain `git commit` would open an editor for the message, which the practice shell can't do."
+explain = "`git add` marks a conflict resolved and `git commit --no-edit` finishes the merge using git's default message. View the join with `git log --oneline --graph`."
 [[step.check]]
 type = "file_regex"
 path = "app/app.txt"

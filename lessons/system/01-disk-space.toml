@@ -39,13 +39,19 @@ example = "du -h -d1 ~/.cache | sort -h"
 kind = "explore"
 prompt = "See every mounted filesystem on your computer and how full it is."
 command = "df -h"
-explain = "Rows like `tmpfs`, `run`, `dev` and `efivarfs` live in RAM or firmware, not on your disk. The row that matters is the one mounted on `/`. If `/home` or `/var/log` repeat the same device with identical numbers, they are parts of one filesystem: the next lesson shows why."
+explain = "`tmpfs`, `run`, and `dev` live in RAM, not disk. Focus on `/`; if `/home` or `/var/log` show the same device and numbers, they share one btrfs filesystem."
 
 [[step]]
 kind = "quiz"
 prompt = "A `df -h` row reads `475G  287G  187G  61%  /`. How much more can you store on `/`?"
 choices = ["475G", "287G", "187G", "39% of 287G"]
 correct = 2
+why = [
+  "475G is Size — the filesystem's total capacity, not what's still free.",
+  "287G is Used — the space already taken up by files on the filesystem.",
+  "",
+  "Use% is 61% of total Size (475G), not Used, and Avail is already listed.",
+]
 explain = "The columns are Size, Used, Avail, Use%, Mounted on. *Avail* is what you can still write. Size minus Used can differ from Avail, because some filesystems hold space back."
 
 [[step]]
@@ -91,6 +97,7 @@ pattern = '^\s*[0-9.]+M\s+(\S*/)?media/?\n?$'
 [[step]]
 kind = "do"
 prompt = "Show the size of each folder directly inside `media`, sorted so the biggest comes last."
+note = "`du -d N` (`--max-depth=N`) limits directory depth (`1` = immediate subfolders). `sort -h` sorts human sizes (`K` < `M` < `G`)."
 hint = "`du -d1` (`--max-depth=1`) stops one level down. Pipe its human-readable output into `sort` with the flag that understands sizes like `512K` and `6.0M`."
 answer = "du -h --max-depth=1 media | sort -h"
 explain = "Biggest last means the answer is right above your prompt, even when the list is long. The final line is `media` itself, the total."
@@ -111,6 +118,12 @@ choices = [
   "du lists folders in creation order",
 ]
 correct = 1
+why = [
+  "512K is about 0.5 MiB — smaller than 3.0M, 6.0M, and 9.6M.",
+  "",
+  "sort -n sorts ascending (smallest first); reversing order takes -r.",
+  "sort reordered du's output here, and du walks entries in directory order.",
+]
 explain = "`sort -h` (*human-numeric*) knows that K < M < G. Always pair `du -h` with `sort -h`."
 
 [[step]]

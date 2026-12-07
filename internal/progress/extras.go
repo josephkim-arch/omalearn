@@ -16,9 +16,13 @@ type Settings struct {
 	Intro   string `json:"intro"` // "full", "short" or "off"
 	Effects bool   `json:"effects"`
 	Mascot  bool   `json:"mascot"`
+	Sound   bool   `json:"sound"` // chiptune sound effects
+	Music   bool   `json:"music"` // deprecated; kept for progress.json compatibility
 }
 
-func DefaultSettings() Settings { return Settings{Intro: "full", Effects: true, Mascot: true} }
+func DefaultSettings() Settings {
+	return Settings{Intro: "full", Effects: true, Mascot: true, Sound: true, Music: false}
+}
 
 // Score is one arcade game's record. Last is the date it was last played.
 type Score struct {
@@ -128,11 +132,6 @@ func (s *State) upgrade() {
 // perfect, tracks, reviews, reviews_right, hints, answers, wrong, commands, games,
 // game_<id>, eggs, daily, launches.
 func (s *State) Stat(key string) int { return s.Stats[key] }
-
-func (s *State) bump(key string, n int) {
-	s.ensure()
-	s.Stats[key] += n
-}
 
 // AddXP awards bonus XP (combo, arcade, ...) and counts the day for the streak.
 func (s *State) AddXP(xp int) {

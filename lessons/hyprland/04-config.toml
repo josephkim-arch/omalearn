@@ -99,6 +99,7 @@ text = "gaps_in = 5"
 [[step]]
 kind = "type"
 prompt = "Make the running Hyprland pick up the edited file."
+note = "`hyprctl` controls the live compositor — its `reload` subcommand re-reads `~/.config/hypr/*.lua` without logging out."
 hint = "Ask hyprctl to re-read the config."
 answer = "hyprctl reload"
 accept = ['^hyprctl reload( config-only)?$', '^omarchy restart hyprctl$', '^omarchy-restart-hyprctl$']
@@ -115,6 +116,12 @@ kind = "quiz"
 prompt = "You want a German keyboard layout as well as US. Which file gets the `kb_layout` setting?"
 choices = ["`~/.config/hypr/input.lua`", "`~/.config/hypr/monitors.lua`", "`~/.config/hypr/looknfeel.lua`", "`/usr/share/omarchy/default/hypr/input.lua`"]
 correct = 0
+why = [
+  "",
+  "monitors.lua is for display layout, resolution, and scale, not keyboards.",
+  "looknfeel.lua controls gaps, borders, rounding, and animations, not input.",
+  "Files under /usr/share belong to the package and get replaced on updates.",
+]
 explain = "Keyboard, mouse and touchpad settings live in `input.lua`. Never edit the copy under `/usr/share`: the next update replaces it."
 
 [[step]]
@@ -126,7 +133,7 @@ explain = "To switch between the two, also add `grp:alts_toggle` to `kb_options`
 [[step.check]]
 type = "file_regex"
 path = ".config/hypr/input.lua"
-pattern = 'kb_layout\s*=\s*"us,\s*de"'
+pattern = '''kb_layout\s*=\s*("us,\s*de"|'us,\s*de')'''
 [[step.check]]
 type = "file_contains"
 path = ".config/hypr/input.lua"

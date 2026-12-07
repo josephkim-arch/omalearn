@@ -55,11 +55,19 @@ choices = [
   "wheel",
 ]
 correct = 3
+why = [
+  "Debian and Ubuntu use a sudo group; Arch doesn't create one by default.",
+  "Arch doesn't have an admin group in /etc/group or use it for sudo.",
+  "Normal accounts aren't added to the root group just to run sudo.",
+  "",
+]
 explain = "The sudoers rule `%wheel ALL=(ALL:ALL) ALL` grants it. Debian and Ubuntu use a group called `sudo` instead."
 
 [[step]]
 kind = "type"
 prompt = "Edit `/etc/hosts` as root, the safe way: your editor runs as you on a temporary copy, and only the save is done as root."
+note = "`sudoedit FILE` (or `sudo -e`) edits a root-owned file safely: your editor runs as you on a temp copy, then root saves it back."
+hint = "Use `sudoedit` (or `sudo -e`) followed by the file path."
 answer = "sudoedit /etc/hosts"
 accept = ['^(sudoedit|sudo -e) /etc/hosts$']
 explain = "`sudo nvim /etc/hosts` also works, but runs the whole editor and its plugins as root. sudoedit uses `$SUDO_EDITOR`, `$VISUAL` or `$EDITOR`."
@@ -67,8 +75,14 @@ explain = "`sudo nvim /etc/hosts` also works, but runs the whole editor and its 
 [[step]]
 kind = "type"
 prompt = "Make user `alice` and group `www` the owners of the `site` directory and everything inside it."
+note = "`sudo chown [-R] USER[:GROUP] PATH` changes ownership (`-R` applies recursively to directories and everything inside)."
+hint = "Combine `sudo chown`, the recursive flag `-R`, `alice:www`, and `site`."
 answer = "sudo chown -R alice:www site"
-accept = ['^sudo chown (-R|--recursive) alice:www site/?$']
+accept = [
+  '^sudo chown (-R|--recursive) alice:www site/?$',
+  '^sudo chown alice:www (-R|--recursive) site/?$',
+  '^sudo chown alice:www site/? (-R|--recursive)$',
+]
 explain = "Giving files away needs root, even if you own them. `chgrp` changes only the group."
 
 [[step]]
@@ -81,6 +95,12 @@ choices = [
   "It's a syntax error",
 ]
 correct = 1
+why = [
+  "That happens with $USER alone; the trailing colon changes the group too.",
+  "",
+  "Every Linux file always has a group ID; chown can't leave a file groupless.",
+  "USER: with nothing after the colon is valid chown syntax, not an error.",
+]
 explain = "From `man chown`: if a colon but no group follows the user name, the group becomes that user's login group."
 
 [[step]]
@@ -93,14 +113,22 @@ choices = [
   "It's only needed for system groups",
 ]
 correct = 2
+why = [
+  "Group changes still need a new login session; -a doesn't reload live shells.",
+  "usermod requires groups in -G to exist already; groupadd creates new groups.",
+  "",
+  "-a applies to any supplementary group passed to -G, system or regular.",
+]
 explain = "`-a` means append. Forgetting it is a classic way to lock yourself out of sudo."
 
 [[step]]
 kind = "type"
 prompt = "Add your own user to the `docker` group. Use `$USER` for your name."
+hint = "Use `sudo usermod` with `-a` (append) and `-G` (group), then `docker` and `$USER`."
 answer = "sudo usermod -aG docker $USER"
 accept = [
-  '^sudo usermod (-aG|-a -G) docker (\$USER|\$\{USER\}|"\$USER")$',
-  '^sudo gpasswd -a (\$USER|\$\{USER\}|"\$USER") docker$',
+  '^sudo usermod (-aG |-a (-G |--groups[= ])|--append (-G |--groups[= ]))docker (\$(USER|\{USER\})|"\$(USER|\{USER\})")$',
+  '^sudo usermod (-G |--groups[= ])docker (-a|--append) (\$(USER|\{USER\})|"\$(USER|\{USER\})")$',
+  '^sudo gpasswd -a (\$(USER|\{USER\})|"\$(USER|\{USER\})") docker$',
 ]
 explain = "Log out and back in (or reboot) for the new group to apply. `groups` then shows it."

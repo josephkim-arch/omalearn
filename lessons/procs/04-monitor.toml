@@ -38,21 +38,6 @@ desc = "Memory and swap usage; read the available column, not free."
 example = "free -h"
 
 [[step]]
-kind = "read"
-prompt = """
-Inside `top`:
-
-- `P` / `M`: sort by CPU / memory
-- `k`: kill (asks for a PID and a signal)
-- `1`: one line per CPU core
-- `q`: quit
-
-Inside `btop`: arrow keys select a process, `f` filters by name, `k` kills, `Esc` opens the menu, `q` quits. Neither runs in this sandbox: try them in your own terminal.
-
-`htop` isn't installed on Omarchy by default; `btop` covers the same ground.
-"""
-
-[[step]]
 kind = "explore"
 prompt = "See how long this machine has been up and how busy it is."
 command = "uptime"
@@ -68,6 +53,12 @@ choices = [
   "The system will slow down soon",
 ]
 correct = 1
+why = [
+  "Load is a process count, not a percentage; 2.0 on 8 cores is ~25% load.",
+  "",
+  "Load counts runnable or disk-waiting tasks, not hung or crashed ones.",
+  "Load of 2.0 is well below 8 cores, so tasks are not queueing for CPU.",
+]
 explain = "Load around the core count means the CPUs are fully used; well above it means things are queueing. On Linux, processes waiting on disk count too."
 
 [[step]]
@@ -86,11 +77,18 @@ choices = [
   "No: most of it is cache the kernel will drop when programs need it",
 ]
 correct = 3
+why = [
+  "free counts only completely unused RAM, not RAM programs can reclaim.",
+  "available estimates RAM new apps can use without swapping — here 9 GiB.",
+  "free's Mem available column measures physical RAM alone, not swap space.",
+  "",
+]
 explain = "Unused RAM is wasted RAM, so the kernel fills it with cache. Watch `available`."
 
 [[step]]
 kind = "do"
 prompt = "Take a single snapshot of `top` that prints and exits instead of opening the interactive screen."
+note = "Interactive monitors (your terminal): `top` (`P` CPU, `M` mem, `k` kill, `q` quit) and Omarchy's `btop`. Here, `-b -n N` runs batch snapshots."
 hint = "`top` has a *batch* mode (`-b`) and an iteration count (`-n`)."
 answer = "top -b -n 1"
 explain = "Batch mode is how you capture top in scripts or logs: `top -b -n 1 > snapshot.txt`."
@@ -104,6 +102,7 @@ pattern = '^top .*-[a-zA-Z]*b'
 [[step]]
 kind = "do"
 prompt = "List processes sorted by memory use, biggest first, showing only the header and the top 3."
+note = "`ps` sorts rows with `--sort=[+|-]KEY` (e.g. `-%cpu` or `-%mem`, `-` = descending). Pipe into `head` to keep the top entries."
 hint = "`ps` takes `--sort=-%mem` (the `-` means descending). Then keep the first 4 lines: header plus three."
 answer = "ps aux --sort=-%mem | head -n 4"
 explain = "Swap `%mem` for `%cpu` to find CPU hogs. In your real terminal this answers *what is eating my RAM* faster than opening a monitor."
@@ -112,4 +111,4 @@ type = "output_contains"
 text = "%MEM"
 [[step.check]]
 type = "command_regex"
-pattern = '--sort[= ]-?(%mem|rss)'
+pattern = '--sort[= ]-?(%mem|pmem|rss)'

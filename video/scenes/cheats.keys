@@ -1,0 +1,8 @@
+# the 174-command cheat sheet: search as you type
+wf 'Main Menu'; w 1.2
+k /; wf '174 commands'; mark open; w 2.4
+t 'grep'; mark grep; w 1.7; k Down; w 0.75; k Down; w 0.75; k Down; w 1.3
+k Escape; mark clear; w 0.7
+t 'hypr'; mark hypr; w 1.7; k Down; w 0.75; k Down; w 1.4
+k Escape; w 0.7
+t 'theme'; mark theme; w 1.6; k Down; w 0.8; k Down; w 2.2

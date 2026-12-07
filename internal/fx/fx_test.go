@@ -161,6 +161,237 @@ func TestCanvasBasics(t *testing.T) {
 	}
 }
 
+func TestCanvasClearRect(t *testing.T) {
+	c := NewCanvas(10, 5)
+	fg, bg := Hex("#ff0000"), Hex("#001122")
+	for y := 0; y < c.H; y++ {
+		for x := 0; x < c.W; x++ {
+			c.SetCell(x, y, Cell{R: '#', Fg: fg, Bg: bg, Bold: true})
+		}
+	}
+	// Clear interior rect [2,7) × [1,4)
+	c.ClearRect(2, 1, 5, 3)
+	for y := 0; y < c.H; y++ {
+		for x := 0; x < c.W; x++ {
+			got := c.At(x, y)
+			inside := x >= 2 && x < 7 && y >= 1 && y < 4
+			if inside {
+				if got != (Cell{}) {
+					t.Fatalf("cell (%d,%d) inside ClearRect not zeroed: %+v", x, y, got)
+				}
+			} else if got.R != '#' || got.Fg != fg || got.Bg != bg || !got.Bold {
+				t.Fatalf("cell (%d,%d) outside ClearRect modified: %+v", x, y, got)
+			}
+		}
+	}
+	// Out-of-bounds and degenerate rects clip safely without panicking.
+	c.ClearRect(-4, -2, 6, 3) // clips to [0,2) × [0,1)
+	if c.At(0, 0) != (Cell{}) || c.At(1, 0) != (Cell{}) {
+		t.Fatalf("clipped top-left rect did not clear (0,0)..(1,0)")
+	}
+	if c.At(2, 0).R != '#' || c.At(0, 1).R != '#' {
+		t.Fatalf("clipped top-left rect bled outside bounds")
+	}
+	c.ClearRect(8, 3, 10, 10) // clips to [8,10) × [3,5)
+	if c.At(9, 4) != (Cell{}) || c.At(8, 3) != (Cell{}) {
+		t.Fatalf("clipped bottom-right rect did not clear (8,3)..(9,4)")
+	}
+	if c.At(7, 4).R != '#' || c.At(8, 2).R != '#' {
+		t.Fatalf("clipped bottom-right rect bled outside bounds")
+	}
+	// Non-positive and disjoint rects are safe no-ops.
+	before := c.String()
+	c.ClearRect(0, 0, 0, 5)
+	c.ClearRect(0, 0, 5, -1)
+	c.ClearRect(-10, -10, 4, 4)
+	c.ClearRect(20, 20, 4, 4)
+	if c.String() != before {
+		t.Fatalf("no-op ClearRect modified canvas")
+	}
+	checkFrame(t, "clear-rect", c.String(), 10, 5)
+}
+
+func TestEdgeSweep(t *testing.T) {
+	var _ Effect = (*EdgeSweep)(nil)
+	head, trail := Hex("#00ff00"), Hex("#7aa2f7")
+	const w = 40
+	advance := func(e *EdgeSweep, sec float64) {
+		steps := int(sec/0.05 + 0.5)
+		for range steps {
+			e.Step(50 * time.Millisecond)
+		}
+	}
+
+	// t = 0: nothing drawn, not done.
+	e := NewEdgeSweep(w, head, trail)
+	c := NewCanvas(w, 1)
+	e.Draw(c)
+	if !c.Empty() || e.Done() {
+		t.Fatalf("t=0: empty=%v done=%v, want true/false", c.Empty(), e.Done())
+	}
+
+	// t = 0.25: mid-sweep has bold '━' in blended color, corners never drawn.
+	advance(e, 0.25)
+	c.Clear()
+	e.Draw(c)
+	if e.Done() {
+		t.Fatal("t=0.25: done too early")
+	}
+	if c.At(0, 0) != (Cell{}) || c.At(w-1, 0) != (Cell{}) {
+		t.Fatalf("t=0.25: corners drawn: left=%+v right=%+v", c.At(0, 0), c.At(w-1, 0))
+	}
+	boldHeavy := 0
+	for x := 1; x < w-1; x++ {
+		cl := c.At(x, 0)
+		if cl.R == '━' && cl.Bold && cl.Fg != nil {
+			boldHeavy++
+		}
+	}
+	if boldHeavy == 0 {
+		t.Fatalf("t=0.25: expected bold '━' cells mid-sweep, got %q", ansi.Strip(c.Row(0)))
+	}
+	// Draw is pure.
+	snap := c.String()
+	c.Clear()
+	e.Draw(c)
+	if c.String() != snap {
+		t.Fatal("t=0.25: Draw is not pure")
+	}
+
+	// t = 0.50: comet passed, trail '─' fading out, corners never drawn, not yet done.
+	advance(e, 0.25)
+	c.Clear()
+	e.Draw(c)
+	if e.Done() {
+		t.Fatal("t=0.50: done too early")
+	}
+	if c.At(0, 0) != (Cell{}) || c.At(w-1, 0) != (Cell{}) {
+		t.Fatalf("t=0.50: corners drawn: left=%+v right=%+v", c.At(0, 0), c.At(w-1, 0))
+	}
+	trails := 0
+	for x := 1; x < w-1; x++ {
+		cl := c.At(x, 0)
+		if cl.R == '━' {
+			t.Fatalf("t=0.50: unexpected '━' at x=%d after comet exited", x)
+		}
+		if cl.R == '─' && !cl.Bold && cl.Fg == trail {
+			trails++
+		}
+	}
+	if trails == 0 {
+		t.Fatalf("t=0.50: expected receding trail '─' cells, got %q", ansi.Strip(c.Row(0)))
+	}
+
+	// t = 0.95: done (>= 0.9), canvas stays empty, corners untouched.
+	advance(e, 0.45)
+	if !e.Done() {
+		t.Fatal("t=0.95: expected Done() == true")
+	}
+	c.Clear()
+	e.Draw(c)
+	if !c.Empty() {
+		t.Fatalf("t=0.95: expected empty canvas after Done, got %q", ansi.Strip(c.Row(0)))
+	}
+
+	// Resize & odd sizes never panic and corners stay clean across the whole sweep.
+	for _, rw := range []int{0, 1, 2, 3, 12, 80} {
+		es := NewEdgeSweep(rw, head, trail)
+		es.Resize(rw, 1)
+		es.Step(-time.Second)
+		cv := NewCanvas(max(rw, 1), 1)
+		for i := 0; i < 30; i++ {
+			es.Step(33 * time.Millisecond)
+			cv.Clear()
+			es.Draw(cv)
+			if rw >= 1 && (cv.At(0, 0) != (Cell{}) || (rw >= 2 && cv.At(rw-1, 0) != (Cell{}))) {
+				t.Fatalf("rw=%d step=%d: corner drawn", rw, i)
+			}
+			checkFrame(t, "edgesweep", cv.String(), cv.W, cv.H)
+		}
+	}
+}
+
+func TestEdgeSweepTrailFade(t *testing.T) {
+	head, trail, rail := Hex("#00ff00"), Hex("#7aa2f7"), Hex("#565f89")
+	const w = 40
+	e := NewEdgeSweep(w, head, trail).WithRail(rail)
+	c := NewCanvas(w, 1)
+
+	sampleTrail := func() (color.RGBA, int) {
+		c.Clear()
+		e.Draw(c)
+		if c.At(0, 0) != (Cell{}) || c.At(w-1, 0) != (Cell{}) {
+			t.Fatalf("t=%.2f: corners drawn: left=%+v right=%+v", e.t, c.At(0, 0), c.At(w-1, 0))
+		}
+		var col color.RGBA
+		cnt := 0
+		for x := 1; x < w-1; x++ {
+			cl := c.At(x, 0)
+			if cl.R == '─' && !cl.Bold {
+				col = toRGBA(cl.Fg)
+				cnt++
+			}
+		}
+		return col, cnt
+	}
+
+	// At t = 0.40 (<= 0.45), trail stays at full trail colour.
+	for range 8 {
+		e.Step(50 * time.Millisecond)
+	}
+	col40, n40 := sampleTrail()
+	if n40 == 0 {
+		t.Fatal("t=0.40: expected trail '─' cells")
+	}
+	if col40 != toRGBA(trail) {
+		t.Errorf("t=0.40: trail fg = %v, want %v", col40, toRGBA(trail))
+	}
+
+	// At t = 0.60 (fade = 0.15/0.45), trail blends between trail and rail.
+	for range 4 {
+		e.Step(50 * time.Millisecond)
+	}
+	col60, n60 := sampleTrail()
+	if n60 == 0 {
+		t.Fatal("t=0.60: expected fading trail '─' cells")
+	}
+	want60 := toRGBA(Blend(trail, rail, (0.60-0.45)/0.45))
+	if col60 != want60 {
+		t.Errorf("t=0.60: trail fg = %v, want %v", col60, want60)
+	}
+	if col60 == toRGBA(trail) || col60 == toRGBA(rail) {
+		t.Errorf("t=0.60: trail fg %v should be strictly between trail %v and rail %v", col60, toRGBA(trail), toRGBA(rail))
+	}
+
+	// At t = 0.75 (fade = 0.30/0.45), trail is closer to rail than at t = 0.60.
+	for range 3 {
+		e.Step(50 * time.Millisecond)
+	}
+	col75, n75 := sampleTrail()
+	if n75 == 0 {
+		t.Fatal("t=0.75: expected near-rail trail '─' cells")
+	}
+	dist := func(a, b color.RGBA) int {
+		return absd(a.R, b.R) + absd(a.G, b.G) + absd(a.B, b.B)
+	}
+	if dist(col75, toRGBA(rail)) >= dist(col60, toRGBA(rail)) {
+		t.Errorf("t=0.75: trail fg %v not closer to rail %v than t=0.60 %v", col75, toRGBA(rail), col60)
+	}
+
+	// Past Total (0.90), sweep finishes cleanly.
+	for range 4 {
+		e.Step(50 * time.Millisecond)
+	}
+	if !e.Done() {
+		t.Fatal("t=0.95: expected Done() == true")
+	}
+	c.Clear()
+	e.Draw(c)
+	if !c.Empty() {
+		t.Fatalf("t=0.95: expected empty canvas after Done")
+	}
+}
+
 func TestCanvasCoalesces(t *testing.T) {
 	c := NewCanvas(40, 1)
 	c.Text(0, 0, strings.Repeat("x", 40), Hex("#123456"))

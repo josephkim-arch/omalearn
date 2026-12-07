@@ -257,11 +257,16 @@ func (g *pipeline) key(k tea.KeyPressMsg) {
 			g.c.flash("hinted tiles stay put", s.subtle, 600*time.Millisecond)
 		} else {
 			g.grab = !g.grab
+			g.c.play("toggle")
 		}
 	case "h", "?":
 		g.hint()
 	case "enter":
-		g.grab = false
+		if g.grab {
+			g.grab = false
+			g.c.play("toggle")
+			return
+		}
 		g.submit()
 	default:
 		if d, err := strconv.Atoi(key); err == nil && d >= 1 && d <= len(g.tiles) {
@@ -282,6 +287,7 @@ func (g *pipeline) hint() {
 	}
 	g.cur, g.grab, g.mark = i, false, nil
 	g.hints++
+	g.c.play("hint")
 	g.c.flash(fmt.Sprintf("hint: slot %d locked", i+1)+g.charge(g.hintEach), g.c.s.yellow, 1500*time.Millisecond)
 }
 
@@ -389,12 +395,17 @@ func (g *pipeline) status() string {
 func (g *pipeline) footer(w int) string {
 	s := g.c.s
 	if g.solved {
-		return s.keysFit(w, "enter", "next round", "esc", "quit")
+		next := "next round"
+		if g.ri+1 >= len(g.order) {
+			next = "finish"
+		}
+		return s.keysFit(w, "enter", next, "esc", "pause")
 	}
 	if g.grab {
-		return s.keysFit(w, "↑↓", "move tile", "space", "drop", "enter", "check", "esc", "quit")
+		return s.keysFit(w, "↑↓", "move tile", "space/enter", "drop", "h", "hint", "esc", "pause")
 	}
-	return s.keysFit(w, "↑↓", "select", "space", "lift", "enter", "check", "h", "hint", "1-9", "swap to slot", "esc", "quit")
+	slots := fmt.Sprintf("1-%d", max(1, len(g.tiles)))
+	return s.keysFit(w, "↑↓", "select", "space", "lift", "enter", "check", "h", "hint", slots, "swap to slot", "esc", "pause")
 }
 
 func (g *pipeline) body(w, h int) []string {

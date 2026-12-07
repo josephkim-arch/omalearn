@@ -36,6 +36,7 @@ example = "pgrep -a Hyprland"
 [[step]]
 kind = "do"
 prompt = "List every process in the sandbox, with owner, CPU and memory columns."
+note = "`ps` snapshots processes (`ps aux` all users with CPU/MEM; `ps -eo COL1,COL2` custom columns). `pgrep` finds PIDs by name."
 hint = "`ps` with the BSD-style options `aux` (no dash)."
 answer = "ps aux"
 explain = "You see the sandbox launcher, the shell running your command, and `ps` itself. STAT `R` means running, `S` sleeping."
@@ -56,6 +57,12 @@ choices = [
   "There is none; aux is just older syntax",
 ]
 correct = 0
+why = [
+  "",
+  "a lifts the current-user filter to include all users, not just root.",
+  "Both read live /proc data with the same accuracy; they differ in scope.",
+  "BSD flags change which processes and columns ps selects, not just style.",
+]
 explain = "`a` = all users, `x` = also processes without a terminal (your desktop apps, services), `u` = user-oriented columns."
 
 [[step]]
@@ -73,6 +80,7 @@ explain = "`pgrep` matches part of the name and is case-sensitive by default; `-
 [[step]]
 kind = "do"
 prompt = "`~/worker` is a copy of `sleep`. On one line, start `./worker 2` in the background with `&` and then print its PID and name with `pgrep`."
+note = "`CMD &` starts a command in the background. `pgrep PATTERN` prints matching PIDs; `-l` adds each process name."
 hint = "Put `&` after the first command and the second can follow directly. `pgrep -l` prints the name next to the PID."
 answer = "./worker 2 & pgrep -l worker"
 explain = "`&` starts a command without waiting for it. The line may not finish until the worker exits, because it still holds the output."

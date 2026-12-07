@@ -43,21 +43,18 @@ def sprint():
                 tgt = m.group(1)
                 break
         if tgt and tgt != last:
-            time.sleep(0.12)
-            typ(tgt, cps=15)
+            time.sleep(0.18)
+            typ(tgt, cps=10.5)  # a fast human: the screen reads about 100 wpm
             last = tgt
         time.sleep(0.05)
 
 
 def cheat_cmds():
+    import tomllib
     cmds = []
-    for f in glob.glob(f'{APP}/lessons/*/*.toml'):
-        txt = open(f).read()
-        for blk in txt.split('[[cmd]]')[1:]:
-            n = re.search(r'^name = "(.*)"', blk, re.M)
-            d = re.search(r'^desc = "(.*)"', blk, re.M)
-            if n and d:
-                cmds.append((n.group(1), d.group(1).replace('\\"', '"')))
+    for f in glob.glob(f'{APP}/lessons/*/[0-9]*.toml'):
+        for c in tomllib.load(open(f, 'rb')).get('cmd', []):
+            cmds.append((c['name'], c.get('desc', '')))
     return cmds
 
 
@@ -83,13 +80,17 @@ def blitz():
                 opts[int(m.group(1))] = m.group(2)
         q = ' '.join(box)
         if q and len(opts) == 4 and q != last:
-            pat = re.escape(re.sub(r'\s+', ' ', q))
+            # the card wraps at spaces and after hyphens: compare without whitespace
+            pat = re.escape(re.sub(r'\s+', '', q))
             pat = re.sub(r'(▒)+', '.{1,60}?', pat)
             rx = re.compile('^' + pat, re.S)
-            names = {n for n, d in cmds if rx.match(re.sub(r'\s+', ' ', d))}
+            names = {n for n, d in cmds if rx.match(re.sub(r'\s+', '', d))}
             pick = next((k for k, v in sorted(opts.items()) if v in names), None)
             if pick is None:
-                pick = next((k for k, v in sorted(opts.items()) if any(v.split()[0] == n.split()[0] for n in names)), 1)
+                pick = next((k for k, v in sorted(opts.items()) if any(v.split()[0] == n.split()[0] for n in names)), None)
+            if pick is None:
+                print(f'blitz bot: no match for {q!r} in {opts} (names {names})', file=sys.stderr)
+                pick = 1
             time.sleep(0.55 + random.random() * 0.3)
             keys(str(pick))
             last = q

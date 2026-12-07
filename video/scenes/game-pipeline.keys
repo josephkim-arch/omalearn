@@ -1,9 +1,6 @@
-w 1.2
-k a
-w 1.0
-k 3
-w 0.5
-k Enter
-w 0.6
-python3 -I $W/tools/bot.py $sess pipeline 22 0
-w 1.5
+wf 'Main Menu'; w 1.0
+k a; wf 'Command Sprint'; mark arcade; w 1.6
+k 3; wf 'Start    Back'; mark title; w 1.8
+k Enter; mark countdown
+python3 -I $W/tools/bot.py $sess pipeline 34 0
+mark bot-done; w 1.5

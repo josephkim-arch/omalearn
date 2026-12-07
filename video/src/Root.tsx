@@ -3,8 +3,10 @@ import { AbsoluteFill, Composition, useCurrentFrame, useVideoConfig } from 'remo
 import { Terminal } from './components/Terminal';
 import { useFootage } from './lib/footage';
 import { loadFonts } from './lib/fonts';
+import { CUTS, FPS } from './lib/cuts';
 import { ContactSheet } from './ContactSheet';
-import { Intro, FPS, DURATION } from './Intro';
+import { IntroGitHub } from './Intro';
+import { IntroX } from './IntroX';
 import { ReadmeShot, ReadmeThemes, ShotProps } from './Readme';
 
 loadFonts();
@@ -23,7 +25,10 @@ const Fidelity: React.FC<{ clip: string; at: number; view?: { x: number; y: numb
 
 export const Root: React.FC = () => (
   <>
-    <Composition id="Intro" component={Intro} durationInFrames={DURATION * FPS} fps={FPS} width={1920} height={1080} />
+    {/* the two cuts (notes/cuts.json): IntroGitHub 56 s = 3360 frames, IntroX 32 s = 1920 frames; Intro = IntroGitHub */}
+    <Composition id={CUTS.A.id} component={IntroGitHub} durationInFrames={CUTS.A.seconds * FPS} fps={FPS} width={1920} height={1080} />
+    <Composition id={CUTS.B.id} component={IntroX} durationInFrames={CUTS.B.seconds * FPS} fps={FPS} width={1920} height={1080} />
+    <Composition id="Intro" component={IntroGitHub} durationInFrames={CUTS.A.seconds * FPS} fps={FPS} width={1920} height={1080} />
     <Composition id="ReadmeShot" component={ReadmeShot} durationInFrames={1} fps={60} width={1920} height={1080}
       defaultProps={{ clip: 'themes/tokyo-night', t: 0, width: 1920, height: 1080 } as ShotProps}
       calculateMetadata={({ props }) => ({ width: props.width, height: props.height })} />

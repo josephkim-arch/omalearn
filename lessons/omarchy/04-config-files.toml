@@ -28,6 +28,7 @@ example = "omarchy refresh config hypr/bindings.lua"
 [[step]]
 kind = "quiz"
 prompt = "You want Super + Shift + R to open a program. Which file do you edit?"
+note = "Omarchy layers config: `/usr/share/omarchy/` = package defaults, `~/.config/` = your overrides, `~/.local/state/` = generated state."
 choices = [
   "`~/.config/hypr/bindings.lua`",
   "`/usr/share/omarchy/default/hypr/bindings.lua`",
@@ -35,6 +36,12 @@ choices = [
   "`/etc/hypr/hyprland.conf`",
 ]
 correct = 0
+why = [
+  "",
+  "Files under /usr/share belong to the package and are replaced on updates.",
+  "~/.local/state/omarchy/current holds generated state, not keybindings.",
+  "/etc/hypr/hyprland.conf does not exist here, and Omarchy uses Lua configs.",
+]
 explain = "Your files in `~/.config/hypr/` load after Omarchy's defaults, so they win. Files under `/usr/share` belong to the package and are replaced on every update. Current Omarchy configures Hyprland in Lua, not `.conf`."
 
 [[step]]
@@ -59,6 +66,12 @@ choices = [
   "Nothing, the folder is only read at boot.",
 ]
 correct = 0
+why = [
+  "",
+  "Theme switching never migrates edits from current/theme into another theme.",
+  "omarchy-theme-set does not check for manual edits or block theme changes.",
+  "Apps and tools read current/theme live on every switch, not only at boot.",
+]
 explain = "`~/.local/state` holds generated state. To change a theme for good, put your own theme in `~/.config/omarchy/themes/<name>/`."
 
 [[step]]
@@ -94,7 +107,7 @@ description `Activity monitor`, running the command `omarchy launch tui btop`.
 """
 hint = "`echo '...' >> ~/.config/hypr/bindings.lua`. Single quotes outside, double quotes inside the Lua."
 answer = """echo 'o.bind("SUPER + SHIFT + R", "Activity monitor", "omarchy launch tui btop")' >> ~/.config/hypr/bindings.lua"""
-explain = "`>>` appends; a single `>` would have wiped the file. On your real desktop the binding works after `hyprctl reload`. `omarchy refresh config hypr/bindings.lua` resets the file and keeps your version as a `.bak` copy."
+explain = "`>>` appends (`>` would wipe the file). Apply with `hyprctl reload`; reset anytime via `omarchy refresh config hypr/bindings.lua` (saves a `.bak`)."
 [[step.check]]
 type = "file_regex"
 path = ".config/hypr/bindings.lua"

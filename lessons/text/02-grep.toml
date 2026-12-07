@@ -35,6 +35,7 @@ example = "grep -oE '[0-9]+ ms' server.log"
 [[step]]
 kind = "do"
 prompt = "Show every line of `app/server.log` that contains `ERROR`."
+note = "`grep [FLAGS] PATTERN FILE` matches lines: `-i` case, `-n` line #, `-v` invert, `-c` count, `-r` recursive, `-l` filenames."
 hint = "`grep PATTERN FILE`."
 answer = "grep ERROR app/server.log"
 explain = "grep is case-sensitive by default, so it skipped the lowercase `error` line."
@@ -50,7 +51,7 @@ type = "output_contains"
 text = "disk usage at 91%"
 [[step.check]]
 type = "command_regex"
-pattern = '^grep '
+pattern = '(^|\|\s*)grep '
 
 [[step]]
 kind = "do"
@@ -76,7 +77,7 @@ type = "output_regex"
 pattern = '(?m)^\s*5$'
 [[step.check]]
 type = "command_regex"
-pattern = 'grep .*-[a-zA-Z]*v'
+pattern = '\bgrep\b.*(\s-[a-zA-Z]*v|\s--invert-match\b)'
 
 [[step]]
 kind = "quiz"
@@ -88,7 +89,13 @@ choices = [
   "grep -v 'WARN|ERROR' app/server.log",
 ]
 correct = 2
-explain = "In grep's basic regex `|` is a literal character; `-E` (extended regex) makes it mean *or*. The second option searches for WARN in a file called ERROR."
+why = [
+  "By default grep treats | as a literal pipe, looking for the exact text 'WARN|ERROR'.",
+  "grep takes one pattern first, then files — so it tries to open a file named ERROR.",
+  "",
+  "-v inverts the match to non-matching lines (and | is still literal here).",
+]
+explain = "In grep's basic regex `|` is a literal character; `-E` (extended regex) makes it mean *or*. `grep WARN ERROR app/server.log` searches for WARN in a file called ERROR."
 
 [[step]]
 kind = "do"
@@ -104,7 +111,7 @@ type = "output_contains"
 text = "app/src/util.py"
 [[step.check]]
 type = "command_regex"
-pattern = 'grep .*-[a-zA-Z]*[rR]'
+pattern = '\bgrep\b.*(\s-[a-zA-Z]*[rR]|\s--(recursive|dereference-recursive)\b)'
 
 [[step]]
 kind = "do"
@@ -120,11 +127,12 @@ type = "output_contains"
 text = "app/src/main.py"
 [[step.check]]
 type = "command_regex"
-pattern = 'grep .*-[a-zA-Z]*l'
+pattern = '\bgrep\b.*(\s-[a-zA-Z]*l|\s--files-with-matches\b)'
 
 [[step]]
 kind = "do"
 prompt = "Print just the email addresses in `app/server.log`, one per line, nothing else."
+note = "`-o` prints only the matched substring (not the whole line). With `-E`, `[a-z]+` matches one or more lowercase letters; `[a-z.]+` adds dots."
 hint = "`-o` prints only the matching part. With `-E`, `[a-z]+` means one or more letters: try `'[a-z]+@[a-z.]+'`."
 answer = "grep -oE '[a-z]+@[a-z.]+' app/server.log"
 explain = "`-o` turns grep into an extractor. Real email regexes are messier, but this pattern is enough for logs you know."

@@ -43,6 +43,7 @@ example = "printf '*.log\\nbuild/\\n' > .gitignore"
 [[step]]
 kind = "do"
 prompt = "In the `recipes` repository you edited `pancakes.md` but don't remember how. Go there and show your unstaged changes."
+note = "`git diff` compares your working files against the staging area (`-` removed lines, `+` added lines)."
 hint = "`cd recipes`, then ask git for the *diff*."
 answer = "cd ~/recipes && git diff"
 explain = "The line starting with `+` was added since the last commit. The header `@@ -2,3 +2,4 @@` means: from line 2, 3 lines in the old file became 4 lines in the new one. The unmarked lines are context."
@@ -71,11 +72,18 @@ choices = [
   "Nothing until the file is staged",
 ]
 correct = 0
+why = [
+  "",
+  "Unified diffs have no ~ prefix; lines start only with -, +, or a space.",
+  "A + line alone means a new line was inserted, not that an old one changed.",
+  "Plain git diff shows unstaged edits; staging is what makes it go empty.",
+]
 explain = "Diffs work on whole lines: a changed line is the old line removed and the new one added. Add `--word-diff` to see only the changed words."
 
 [[step]]
 kind = "do"
 prompt = "Stage `pancakes.md`, then show exactly what the next commit will record."
+note = "Once changes are staged, plain `git diff` is empty — pass `--staged` (or `--cached`) to preview what the next commit will record."
 hint = "After `git add`, plain `git diff` is empty. It needs a flag to compare the staging area instead."
 answer = "git add pancakes.md && git diff --staged"
 explain = "`--staged` and `--cached` are synonyms. Plain `git diff` would print nothing now, because nothing is left unstaged."
@@ -89,6 +97,7 @@ pattern = '(?m)^\+- 30 g butter'
 [[step]]
 kind = "do"
 prompt = "Commit it with the message `Add butter`, then display that latest commit with its changes."
+note = "`git show [COMMIT]` displays a commit's metadata and full diff; with no argument it shows `HEAD` (the latest commit)."
 hint = "`git commit -m`, then the command that *shows* a commit (it defaults to the latest)."
 answer = "git commit -m \"Add butter\" && git show"
 explain = "`git show` defaults to `HEAD`. Name another commit by hash, or relative to HEAD: `HEAD~1` is its parent, `HEAD~2` the one before."
@@ -102,12 +111,13 @@ pattern = '(?m)^\+- 30 g butter'
 [[step]]
 kind = "do"
 prompt = "Show the complete history of `pancakes.md`, with the changes each commit made."
+note = "`git log -p [PATH]` includes each commit's patch (diff); pass a file path to limit history to commits touching that file."
 hint = "`git log` plus the flag that adds the *patch*."
 answer = "git log -p pancakes.md"
 explain = "Newest first, so the first ingredients are at the bottom. `git log -p -n 2` limits it to the last two commits; `git log --stat` lists only changed files and line counts."
 [[step.check]]
 type = "command_regex"
-pattern = '^git log\b.*(\s-p\b|--patch)'
+pattern = '\bgit log\b.*(\s-p\b|--patch\b)'
 [[step.check]]
 type = "output_contains"
 text = "Add pancakes"
@@ -141,6 +151,12 @@ choices = [
   "It disappears from `git log`",
 ]
 correct = 0
+why = [
+  "",
+  ".gitignore never removes files from the repo; stopping tracking takes git rm.",
+  ".gitignore never deletes files on disk; it only hides matching names.",
+  ".gitignore never alters past commits, so existing git log history stays.",
+]
 explain = "`man gitignore`: *Files already tracked by Git are not affected.* To stop tracking a file but keep it on disk, run `git rm --cached FILE` and commit."
 
 [[step]]

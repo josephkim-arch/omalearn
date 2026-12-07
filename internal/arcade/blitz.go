@@ -314,10 +314,12 @@ func (g *blitz) key(k tea.KeyPressMsg) {
 	}
 	n := len(g.q.opts)
 	switch key {
-	case "up", "k", "left", "h":
+	case "up", "k", "left", "h", "shift+tab":
 		g.sel = (max(g.sel, 0) + n - 1) % n
+		g.c.play("tick")
 	case "down", "j", "right", "l", "tab":
 		g.sel = (g.sel + 1) % n
+		g.c.play("tick")
 	case "enter", "space":
 		if g.sel >= 0 {
 			g.answer(g.sel)
@@ -351,9 +353,9 @@ func (g *blitz) status() string {
 
 func (g *blitz) footer(w int) string {
 	if g.reveal {
-		return g.c.s.keysFit(w, "enter", "next", "esc", "quit")
+		return g.c.s.keysFit(w, "enter", "next", "esc", "pause")
 	}
-	return g.c.s.keysFit(w, "1-4", "answer", "↑↓", "move", "enter", "pick", "esc", "quit")
+	return g.c.s.keysFit(w, "1-4", "answer", "↑↓", "move", "enter", "pick", "esc", "pause")
 }
 
 func (g *blitz) body(w, h int) []string {
@@ -366,13 +368,23 @@ func (g *blitz) body(w, h int) []string {
 			out = append(out, pad+x)
 		}
 	}
+	text := wrapLines(g.q.text, iw-4)
+	// Budget optional blank spacers against the actual wrapped card height so
+	// 3+ line descriptions never push the feedback banner off a 60x18 screen.
+	room := h - 1 // bottom stats take 1 row
+	base := 1 + (len(text) + 2) + 1 + len(g.q.opts) + 2
+	spare := room - base
+	gapOpts := spare >= 1
+	gapTimer := spare >= 2
+	gapMeter := spare >= 3
+
 	secs := int((g.left + time.Second - 1) / time.Second)
 	tcol := s.accent
 	if g.left < 10*time.Second {
 		tcol = s.red
 	}
 	add(s.bar(iw-6, float64(g.left)/float64(blitzDur), tcol) + s.b(tcol).Render(fmt.Sprintf(" %3ds", secs)))
-	if h >= 14 {
+	if gapTimer {
 		add("")
 	}
 
@@ -387,7 +399,6 @@ func (g *blitz) body(w, h int) []string {
 	bs := s.c(border)
 	title := " which command? "
 	card := []string{bs.Render("╭─") + s.b(s.accent).Render(title) + bs.Render(strings.Repeat("─", max(0, iw-3-len(title)))+"╮")}
-	text := wrapLines(g.q.text, iw-4)
 	for _, l := range text {
 		l = strings.ReplaceAll(l, "▒", "\x00")
 		var b strings.Builder
@@ -415,7 +426,7 @@ func (g *blitz) body(w, h int) []string {
 		bw := int(float64(iw) * float64(g.qMax) / float64(blitzQMax))
 		add(s.meter(bw, frac, qcol))
 	}
-	if h >= 16 {
+	if gapMeter {
 		add("")
 	}
 	for i, o := range g.q.opts {
@@ -435,13 +446,13 @@ func (g *blitz) body(w, h int) []string {
 		}
 		add(row)
 	}
-	if h >= 13 {
+	if gapOpts {
 		add("")
 	}
-	// fixed slots, so nothing jumps when an answer is revealed
+	// fixed slots when there is room, so nothing jumps when an answer is revealed
 	if g.reveal && g.q.cmd.Usage != "" {
-		add(s.c(s.subtle).Render("usage  ") + s.c(s.accent).Render(g.q.cmd.Usage))
-	} else {
+		add(s.c(s.subtle).Render("usage  ") + s.c(s.accent).Render(trunc(g.q.cmd.Usage, iw-7)))
+	} else if spare >= 0 {
 		add("")
 	}
 	if g.c.bannerOn() {

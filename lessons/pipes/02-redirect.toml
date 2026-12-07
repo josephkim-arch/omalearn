@@ -42,6 +42,7 @@ example = "ping -c1 archlinux.org &> /dev/null && echo up"
 [[step]]
 kind = "do"
 prompt = "Save the list of names in `/etc` into a file called `etc-list.txt`."
+note = "Redirections wire streams to files: `>` overwrite stdout, `>>` append, `<` stdin, `2>` stderr, `2>&1` merge stderr, `&>` both."
 hint = "`>` points stdout at a file."
 answer = "ls /etc > etc-list.txt"
 explain = "Nothing appears on screen: the output went into the file. `>` creates it, or empties it if it already exists."
@@ -75,6 +76,12 @@ choices = [
   "An error, and the file is untouched",
 ]
 correct = 1
+why = [
+  "The shell runs > before sort starts, so the old lines aren't there to sort.",
+  "",
+  "The > redirect truncates names.txt right away, so the old text can't stay.",
+  "By default bash lets > overwrite an existing file without raising an error.",
+]
 explain = "The shell sets up `> names.txt` (truncating it) before `sort` starts, so sort reads an empty file. Write to a new file, or use `sort -o names.txt names.txt`."
 
 [[step]]
@@ -113,7 +120,13 @@ choices = [
   "cmd 2> out.txt",
 ]
 correct = 0
-explain = "Redirections apply left to right. In the second option stderr is pointed at the screen (where stdout was at that moment) before stdout moves to the file."
+why = [
+  "",
+  "Applied left to right: 2>&1 sends stderr to the screen before stdout moves.",
+  "That sends stdout to a file named 2, leaving out.txt empty and stderr alone.",
+  "2> redirects only stderr (fd 2), leaving stdout on the screen.",
+]
+explain = "Redirections apply left to right. In `cmd 2>&1 > out.txt`, stderr is pointed at the screen (where stdout was at that moment) before stdout moves to the file."
 
 [[step]]
 kind = "do"
@@ -140,3 +153,4 @@ pattern = '^ls .*/dev/null'
 [[step.check]]
 type = "output_regex"
 pattern = '^$'
+msg = "Still printing output — redirect both stdout and stderr so nothing appears on screen."

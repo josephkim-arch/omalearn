@@ -59,6 +59,7 @@ example = "journalctl -k -n 20"
 [[step]]
 kind = "do"
 prompt = "Print the version of the Linux kernel that is running."
+note = "`uname` prints kernel details: `-r` release version, `-m` CPU architecture, `-a` everything."
 hint = "`uname` prints kernel information; one flag picks the *release*."
 answer = "uname -r"
 explain = "The sandbox shares your real kernel, so this is the version your machine booted. If `pacman` updated the kernel since boot, the installed version differs until you reboot."
@@ -73,11 +74,12 @@ pattern = '^uname '
 kind = "explore"
 prompt = "Look at your processor."
 command = "lscpu | grep -v -E '^(Flags|Vulnerability)'"
-explain = "*Model name* is the CPU. *CPU(s)* is how many threads can run at once. The `grep -v` hides the two longest parts of `lscpu`: *Flags*, every feature the processor supports, and the *Vulnerability* lines, which say whether the CPU has known security bugs and how the kernel works around them."
+explain = "*Model name* is the CPU; *CPU(s)* is total threads. `grep -v` hides the long *Flags* (CPU features) and *Vulnerability* (mitigation) sections of `lscpu`."
 
 [[step]]
 kind = "do"
 prompt = "Show how much memory (RAM) and swap this machine has and uses, in human-readable sizes."
+note = "`free` reports RAM and swap usage (`total`, `used`, `free`, `buff/cache`, `available`); add `-h` for human-readable units."
 hint = "The command's name says what it reports on. Add `-h`."
 answer = "free -h"
 explain = "Swap is disk (or compressed RAM, `zram`) used when RAM runs short. Some swap in use is normal; swap filling up while the machine crawls means you need more RAM or fewer browser tabs."
@@ -89,7 +91,7 @@ type = "output_contains"
 text = "Swap:"
 [[step.check]]
 type = "command_regex"
-pattern = '^free .*-[a-z]*h'
+pattern = '^free .*(-[a-z]*h|--human\b)'
 
 [[step]]
 kind = "quiz"
@@ -101,11 +103,18 @@ choices = [
   "None: cache has used it all",
 ]
 correct = 1
+why = [
+  "free excludes reclaimable page cache the kernel can hand back on demand.",
+  "",
+  "Not every byte of buff/cache is reclaimable (some buffers/slabs stay pinned).",
+  "Linux drops clean disk cache automatically whenever programs need RAM.",
+]
 explain = "Linux fills spare RAM with disk cache and drops it when programs need memory. *available* estimates what can be handed out; low *free* on its own is normal."
 
 [[step]]
 kind = "do"
 prompt = "Show how long the computer has been running, as a short phrase like `up 2 hours, 5 minutes`."
+note = "`uptime` prints time since boot, users, and load averages; `-p` (`--pretty`) formats just the duration, `-s` shows boot time."
 hint = "`uptime` has a flag for *pretty* output."
 answer = "uptime -p"
 explain = "Plain `uptime` adds the clock, user count and load averages: how many processes wanted the CPU over the last 1, 5 and 15 minutes. Compare them with your number of CPUs."
@@ -120,7 +129,7 @@ pattern = '^uptime '
 kind = "explore"
 prompt = "Find your graphics chip among the PCI devices."
 command = "lspci | grep -iE 'vga|3d|display'"
-explain = "Graphics shows up as a VGA, 3D or display controller. `lspci` alone lists everything on the PCI bus: Wi-Fi, NVMe drive, audio. `lsusb` does the same for USB, but it comes from the `usbutils` package, which Omarchy doesn't install: `sudo pacman -S usbutils` first."
+explain = "GPUs appear as VGA, 3D, or display controllers; plain `lspci` lists all PCI hardware. For USB, install `usbutils` (`sudo pacman -S usbutils`) to get `lsusb`."
 
 [[step]]
 kind = "explore"
@@ -131,7 +140,12 @@ explain = "Omarchy's About screen shows this same tool, logo included. Paste its
 [[step]]
 kind = "type"
 prompt = "Challenge: `dmesg` answers *Operation not permitted*, because reading the kernel log directly needs root. Show this boot's kernel messages another way, without `sudo`."
+note = "`journalctl` reads systemd's logs (readable by `wheel`/`adm` users without `sudo`); `-k` (`--dmesg`) filters to kernel messages."
 hint = "The journal stores kernel messages too. journalctl has a flag named after *kernel*."
 answer = "journalctl -k"
-accept = ['^journalctl (-k|--dmesg)( -b( 0)?)?( --no-pager)?$', '^journalctl -b( 0)? (-k|--dmesg)( --no-pager)?$', '^journalctl -kb( --no-pager)?$']
+accept = [
+  '^journalctl (--no-pager )?(-k|--dmesg)( (-b( ?0)?|--boot([ =]0)?))?( --no-pager)?$',
+  '^journalctl (--no-pager )?(-b( ?0)?|--boot([ =]0)?) (-k|--dmesg)( --no-pager)?$',
+  '^journalctl (--no-pager )?-kb0?( --no-pager)?$',
+]
 explain = "Members of the `wheel` and `adm` groups may read the system journal, which includes the kernel log. `journalctl -k -b -1` shows the previous boot's kernel messages, which `dmesg` can't."

@@ -32,13 +32,14 @@ example = "sudo !!"
 [[step]]
 kind = "do"
 prompt = "Add an alias `ll` for `ls -lah` to the end of `~/.bashrc`, so it is there in every new shell."
+note = "`alias NAME='COMMAND'` defines a shortcut. Append (`>>`) it to `~/.bashrc` to persist; this sandbox sources `~/.bashrc` on every run."
 hint = "`echo \"alias ll='ls -lah'\" >> ~/.bashrc`. Double quotes outside, single inside, and `>>` to append."
 answer = "echo \"alias ll='ls -lah'\" >> ~/.bashrc"
 explain = "`>>` appends. A single `>` would replace your whole `~/.bashrc` with that one line."
 [[step.check]]
 type = "file_regex"
 path = ".bashrc"
-pattern = '''(?m)^alias ll=['"]ls -lah['"]\s*$'''
+pattern = '''(?m)^alias ll=['"]ls (-(lah|lha|alh|ahl|hla|hal)|-(la|al) -h|-(lh|hl) -a|-(ah|ha) -l|-l -(ah|ha)|-a -(lh|hl)|-h -(la|al)|-l -a -h|-l -h -a|-a -l -h|-a -h -l|-h -l -a|-h -a -l)['"]\s*$'''
 
 [[step]]
 kind = "do"
@@ -56,13 +57,14 @@ text = ".bashrc"
 [[step]]
 kind = "do"
 prompt = "Aliases can't take arguments in the middle. Add a function `mkcd` to `~/.bashrc` that creates a directory and changes into it."
+note = "Shell functions take args (`$1`, `$2`): `name() { cmd1; cmd2; }` (a `;` before `}` is required on one line). Single-quote so `$1` stays literal."
 hint = """`echo 'mkcd() { mkdir -p "$1" && cd "$1"; }' >> ~/.bashrc`. Single quotes keep `$1` from expanding now."""
 answer = """echo 'mkcd() { mkdir -p "$1" && cd "$1"; }' >> ~/.bashrc"""
 explain = "`$1` is the function's first argument. The `;` before `}` is required when a function sits on one line."
 [[step.check]]
 type = "file_regex"
 path = ".bashrc"
-pattern = 'mkcd\s*\(\)\s*\{[^}]*mkdir[^}]*cd[^}]*\}'
+pattern = '(function\s+mkcd(\s*\(\))?|mkcd\s*\(\))\s*\{[^}]*mkdir[^}]*cd[^}]*\}'
 
 [[step]]
 kind = "do"
@@ -84,6 +86,12 @@ choices = [
   "Hyprland's config.",
 ]
 correct = 0
+why = [
+  "",
+  "/usr/bin/ls is still installed from coreutils; an alias only shadows it.",
+  "/etc/profile sets system PATH for login shells, not Omarchy's user aliases.",
+  "Hyprland configures windows and keybinds, not interactive bash aliases.",
+]
 explain = "Omarchy's `~/.bashrc` sources its defaults first, then leaves room for yours below, so you can override any alias there. `\\ls` or `command ls` runs the real `ls` once, skipping the alias."
 
 [[step]]
@@ -96,6 +104,12 @@ choices = [
   "`cd` to the previous directory",
 ]
 correct = 0
+why = [
+  "",
+  "Going home takes plain cd or cd ~; !$ passes a history argument to cd.",
+  "Repeating the whole last command is !!, and here cd is still the command.",
+  "Jumping back to the previous directory is cd -, not a history expansion.",
+]
 explain = "`!$` is the last word of the previous command. `!!` is the whole previous command, `!42` is entry 42 in `history`. `cd -` (not `!$`) goes back to the previous directory."
 
 [[step]]

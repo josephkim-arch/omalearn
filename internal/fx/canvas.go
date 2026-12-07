@@ -54,6 +54,21 @@ func (c *Canvas) Resize(w, h int) {
 // Clear empties every cell.
 func (c *Canvas) Clear() { clear(c.Cells) }
 
+// ClearRect zeroes every cell in [x, x+w) × [y, y+h), clipped to [0, c.W) × [0, c.H).
+func (c *Canvas) ClearRect(x, y, w, h int) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	x0, y0 := max(x, 0), max(y, 0)
+	x1, y1 := min(x+w, c.W), min(y+h, c.H)
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	for yy := y0; yy < y1; yy++ {
+		clear(c.Cells[yy*c.W+x0 : yy*c.W+x1])
+	}
+}
+
 func (c *Canvas) in(x, y int) bool { return x >= 0 && y >= 0 && x < c.W && y < c.H }
 
 // At returns the cell at (x,y), or the zero cell when out of bounds.

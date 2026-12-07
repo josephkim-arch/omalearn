@@ -524,3 +524,77 @@ func TestRogueWarning(t *testing.T) {
 		}
 	}
 }
+
+func TestRoguePolish(t *testing.T) {
+	d, r := rogueStart(t, 7)
+	var cues []string
+	SetSound(d.c, func(c string) { cues = append(cues, c) })
+	r.nextSpawn, r.nextJob = time.Hour, time.Hour
+
+	// Lowercase p/m/n sort and emit "tick", and active sort column shows in table header at w=60.
+	for _, tc := range []struct {
+		key, sortBy, hdr string
+	}{
+		{"p", "P", "%CPU▼"},
+		{"m", "M", "%MEM▼"},
+		{"n", "N", "PID▲"},
+	} {
+		cues = nil
+		d.key(tc.key)
+		if r.sortBy != tc.sortBy {
+			t.Fatalf("key %q: sortBy=%q, want %q", tc.key, r.sortBy, tc.sortBy)
+		}
+		if !slices.Contains(cues, "tick") {
+			t.Fatalf("key %q: cues=%v, want tick", tc.key, cues)
+		}
+		v60 := ansi.Strip(checkView(t, d.c, 60, 18, "rogue hdr "+tc.key))
+		if !strings.Contains(v60, tc.hdr) {
+			t.Fatalf("key %q: header at w=60 missing %q:\n%s", tc.key, tc.hdr, v60)
+		}
+	}
+
+	// Uppercase S/C/T/K work for Caps Lock, and STOP/CONT emit "toggle".
+	p := r.spawnNow(kPolite)
+	cues = nil
+	d.key("S")
+	if p.state != 'T' || !slices.Contains(cues, "toggle") {
+		t.Fatalf("S (STOP): state=%c cues=%v", p.state, cues)
+	}
+	cues = nil
+	d.key("C")
+	if p.state != 'R' || !slices.Contains(cues, "toggle") {
+		t.Fatalf("C (CONT): state=%c cues=%v", p.state, cues)
+	}
+	d.key("T")
+	if p.termAt == 0 {
+		t.Fatal("T (TERM) did not start exit")
+	}
+	p2 := r.spawnNow(kPolite)
+	d.key("K")
+	if !p2.gone() {
+		t.Fatal("K (KILL) did not exit process")
+	}
+
+	// Off-screen hot hog alert when sortBy == "N" hides a hot hog below the fold at 60x18.
+	d, r = rogueStart(t, 8)
+	r.nextSpawn, r.nextJob = time.Hour, time.Hour
+	d.key("n")
+	d.key("home") // select PID 1 at top
+	for range 4 {
+		h := r.spawnNow(kPolite)
+		h.cpu = 85
+	}
+	r.sel = 1
+	r.c.banner = ""
+	r.temp = 55
+	v60 := ansi.Strip(checkView(t, d.c, 60, 18, "rogue hot below"))
+	if !strings.Contains(v60, "↓ hot hog below · P sorts %CPU") {
+		t.Fatalf("expected off-screen hot-hog alert at 60x18:\n%s", v60)
+	}
+
+	// Vertical centering on tall terminals (200x60): top body rows are blank padding.
+	vTall := strings.Split(ansi.Strip(checkView(t, d.c, 200, 60, "rogue 200x60")), "\n")
+	if strings.TrimSpace(vTall[1]) != "" || strings.TrimSpace(vTall[2]) != "" {
+		t.Fatalf("expected vertical centering padding on 200x60, got top rows:\n%q\n%q", vTall[1], vTall[2])
+	}
+}

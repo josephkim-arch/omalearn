@@ -47,6 +47,7 @@ example = "wc -l server.log"
 [[step]]
 kind = "do"
 prompt = "Print the whole of `shopping.txt` to the screen."
+note = "`cat FILE` prints a file's full contents straight to the screen — handy for short files; use `less` for longer ones."
 hint = "The shortest viewer: it con*cat*enates files to the screen."
 answer = "cat shopping.txt"
 explain = "`cat` is fine for short files. For anything longer than a screen, use `less`."
@@ -63,22 +64,28 @@ type = "command_regex"
 pattern = '^cat '
 
 [[step]]
-kind = "read"
-prompt = """
-`less FILE` opens a scrollable view. It doesn't run in this sandbox, so here are the keys:
-
-- `Space` / `b`: page down / up; arrow keys line by line
-- `g` / `G`: jump to the start / end
-- `/ERROR`: search forward; `n` / `N`: next / previous match
-- `F`: follow the file like `tail -f` (Ctrl+C to stop following)
-- `q`: quit
-
-`man` pages and `git log` use `less` too, so the same keys work there.
-"""
+kind = "quiz"
+prompt = "You open a huge log in `less server.log` (the same pager `man` and `git log` use). Which keys jump to the end and search for `ERROR`?"
+note = "`less` is interactive (try it in your own terminal): `Space`/`b` page, `g` top, `F` follow live, `q` quit."
+choices = [
+  "G, then /ERROR (n/N for next/previous match)",
+  "End, then Ctrl+F",
+  "g, then :find ERROR",
+  "q, then grep ERROR",
+]
+correct = 0
+why = [
+  "",
+  "End reaches the bottom, but Ctrl+F in less pages forward — it doesn't search.",
+  "Lowercase g jumps to the top (line 1), and less has no :find command.",
+  "q exits less, and running grep ERROR with no filename just waits on stdin.",
+]
+explain = "`G` jumps to the bottom (`g` to the top), `/word` searches forward (`n`/`N` jump between matches), `F` follows like `tail -f` (Ctrl+C stops), and `q` quits."
 
 [[step]]
 kind = "do"
 prompt = "Show only the first 5 lines of `server.log`."
+note = "`head` and `tail` print the first or last 10 lines of a file; pass `-n N` to choose an exact line count."
 hint = "The opposite of `tail`. Set the count with `-n`."
 answer = "head -n 5 server.log"
 explain = "`head` without `-n` shows 10 lines."
@@ -87,7 +94,7 @@ type = "output_contains"
 text = "request 5 handled"
 [[step.check]]
 type = "command_regex"
-pattern = '^head '
+pattern = '(^|\|\s*)head '
 
 [[step]]
 kind = "do"
@@ -100,7 +107,7 @@ type = "output_contains"
 text = "ERROR disk full"
 [[step.check]]
 type = "command_regex"
-pattern = '^tail '
+pattern = '(^|\|\s*)tail '
 
 [[step]]
 kind = "quiz"
@@ -112,11 +119,18 @@ choices = [
   "cat -f server.log",
 ]
 correct = 2
+why = [
+  "-n 100 prints the last 100 lines once and exits; it stops watching the file.",
+  "head has no -f flag — it errors out, and head only inspects the start of a file.",
+  "",
+  "cat has no -f flag — it fails with an invalid option error instead of following.",
+]
 explain = "`tail -f` (*follow*) waits for new lines until you press Ctrl+C. `journalctl -f` does the same for the system log."
 
 [[step]]
 kind = "do"
 prompt = "Count how many lines `server.log` has."
+note = "`wc FILE` counts lines, words, and bytes: pass `-l` for lines only, `-w` for words, or `-c` for bytes."
 hint = "*Word count* counts lines too, with one flag."
 answer = "wc -l server.log"
 explain = "`wc` with no flags prints lines, words and bytes."
@@ -125,11 +139,12 @@ type = "output_regex"
 pattern = '\b41\b'
 [[step.check]]
 type = "command_regex"
-pattern = '^wc '
+pattern = '(^|\|\s*)wc '
 
 [[step]]
 kind = "do"
 prompt = "Print exactly lines 10 to 12 of `server.log`."
+note = "A pipe (`|`) sends one command's output as the next command's input — combine `head` and `tail` to slice out a middle range."
 hint = "Take the first 12 lines with `head`, then the last 3 of those with `tail`. The `|` symbol feeds one command's output into the next."
 answer = "head -n 12 server.log | tail -n 3"
 explain = "`|` is a pipe: more on it in the Pipes track. `sed -n '10,12p' server.log` does the same in one command."

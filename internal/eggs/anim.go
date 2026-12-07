@@ -68,11 +68,10 @@ func (c *clock) Update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (c *clock) Done() bool            { return c.done }
-func (c *clock) clockID() uint64       { return c.id }
-func (c *clock) secs() float64         { return c.t.Seconds() }
-func (c *clock) length() float64       { return c.dur.Seconds() }
-func (c *clock) frame(fps float64) int { return int(c.t.Seconds() * fps) }
+func (c *clock) Done() bool      { return c.done }
+func (c *clock) clockID() uint64 { return c.id }
+func (c *clock) secs() float64   { return c.t.Seconds() }
+func (c *clock) length() float64 { return c.dur.Seconds() }
 
 // anim is a generic Anim whose frame is drawn by a closure.
 type anim struct {
@@ -177,20 +176,7 @@ func (g *grid) text(x, y int, s string, fg color.Color, bold bool) {
 	}
 }
 
-// lines draws a plain block; spaces are transparent.
-func (g *grid) lines(x, y int, ls []string, fg color.Color, bold bool) {
-	for j, l := range ls {
-		i := 0
-		for _, r := range l {
-			if r != ' ' {
-				g.setB(x+i, y+j, r, fg, bold)
-			}
-			i++
-		}
-	}
-}
-
-// mascot draws Oma with its top-left corner at (x, y); blank cells stay transparent.
+// mascot draws DHH with his top-left corner at (x, y); blank cells stay transparent.
 func (g *grid) mascot(x, y int, m mascot.Mood, frame int, p theme.Palette) {
 	for j, row := range mascot.Glyphs(m, frame, p) {
 		for i, c := range row {

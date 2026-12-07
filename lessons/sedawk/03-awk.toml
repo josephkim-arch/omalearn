@@ -41,6 +41,7 @@ example = "awk -F, 'NR > 1 {s += $4} END {print s}' sales.csv"
 [[step]]
 kind = "do"
 prompt = "`procs.txt` is a snapshot of running processes. Print just the last column of every line."
+note = "`awk 'PATTERN { ACTION }' FILE` splits on whitespace: `$1`..`$NF` fields, `$0` line, `NR` line number, `-F,` custom separator."
 hint = "`$NF` is the last field, whatever the number of fields. Wrap the program in single quotes: `'{print ...}'`."
 answer = "awk '{print $NF}' procs.txt"
 explain = "`NF` is the number of fields on the line, so `$NF` is the last one and `$(NF-1)` the one before it."
@@ -81,6 +82,12 @@ choices = [
   "awk ignores the first line",
 ]
 correct = 1
+why = [
+  "cut numbers fields starting at 1, just like awk; -f2 asks for field 2.",
+  "",
+  "cut has no concept of headers; it slices every input line the same way.",
+  "awk reads line 1 like any other unless you filter it with NR > 1.",
+]
 explain = "For `jk     812`, cut sees `jk`, then empty fields between the spaces. awk's default splitting skips runs of blanks, which is why it's the tool for `ps`, `df` or `ls -l` style output."
 
 [[step]]
@@ -96,6 +103,7 @@ pattern = '^chromium\nalacritty\n?$'
 [[step]]
 kind = "do"
 prompt = "`sales.csv` is comma-separated. Print the total number of units sold (the 4th column), skipping the header."
+note = "Variables start at 0 with no declaration (e.g. `total += $N`). An `END { ... }` block runs once after the last line."
 hint = "`-F,` splits on commas. Add each line's `$4` to a variable when `NR > 1`, then print it in an `END` block."
 answer = "awk -F, 'NR > 1 {sum += $4} END {print sum}' sales.csv"
 explain = "awk variables need no declaration and start at 0. `END` runs once after the last line: the place for totals and averages (`sum / (NR - 1)`)."
@@ -109,6 +117,7 @@ pattern = '\bawk '
 [[step]]
 kind = "do"
 prompt = "For the `north` region only, print each sale's product and revenue (units × price). Start the output with a header line `product revenue`."
+note = "`BEGIN { ... }` runs before line 1. Match text with `$N == \"val\"` (double quotes) and do math right inside `print` (`*`, `+`)."
 hint = "A `BEGIN {...}` block runs before any input: print the header there. Then a condition comparing the region field with `\"north\"` (strings in double quotes), and an action that prints the product and units times price (`*` multiplies)."
 answer = "awk -F, 'BEGIN {print \"product revenue\"} $2 == \"north\" {print $3, $4 * $5}' sales.csv"
 explain = "Strings in awk use double quotes, which is one more reason to wrap the whole program in single quotes."
@@ -119,6 +128,7 @@ pattern = '^product revenue\nwidget 10\ngadget 24\n?$'
 [[step]]
 kind = "do"
 prompt = "Challenge: print the total units sold per region, one `region total` line each, sorted by region name."
+note = "Associative arrays group by any key: `arr[$N] += val`, then loop in `END` with `for (k in arr) print k, arr[k]`."
 hint = "Sum the units into an array keyed by the region field, then print every entry in `END` with `for (key in array)`. That loop's order isn't guaranteed: pipe into `sort`."
 answer = "awk -F, 'NR > 1 {u[$2] += $4} END {for (r in u) print r, u[r]}' sales.csv | sort"
 explain = "Arrays keyed by a field are awk's *group by*. The same shape counts requests per IP or sums bytes per status code."

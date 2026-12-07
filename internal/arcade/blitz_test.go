@@ -251,3 +251,41 @@ func TestBlitzWrongCosts(t *testing.T) {
 		t.Fatalf("negative round recorded as %d", r.Score)
 	}
 }
+
+func TestBlitzPolish(t *testing.T) {
+	g := New("blitz", theme.Fallback, fixtureCmds(), 0, 2)
+	d := startPlay(t, g)
+	b := d.c.g.(*blitz)
+	// tab moves forward, shift+tab moves backward.
+	d.key("tab")
+	if b.sel != 0 {
+		t.Fatalf("tab sel=%d, want 0", b.sel)
+	}
+	d.key("tab")
+	if b.sel != 1 {
+		t.Fatalf("second tab sel=%d, want 1", b.sel)
+	}
+	d.key("shift+tab")
+	if b.sel != 0 {
+		t.Fatalf("shift+tab sel=%d, want 0", b.sel)
+	}
+	d.key("shift+tab")
+	if b.sel != 3 {
+		t.Fatalf("shift+tab wrap sel=%d, want 3", b.sel)
+	}
+
+	// 3+ line wrapped description + long usage at 60x18 keeps banner visible & truncates usage with ….
+	b.q.text = strings.Repeat("search through directory trees and print matching lines ", 3)
+	b.q.cmd = &lesson.Cmd{
+		Name:  b.q.opts[b.q.ans].Name,
+		Usage: "find [-H] [-L] [-P] [-Olevel] [-D debugopts] [starting-point...] [expression]",
+	}
+	d.key(itoa(b.q.ans + 1))
+	v := ansi.Strip(checkView(t, g, 60, 18, "blitz 60x18 3+ lines"))
+	if !strings.Contains(v, "usage  ") || !strings.Contains(v, "…") {
+		t.Fatalf("usage not truncated cleanly with …:\n%s", v)
+	}
+	if !strings.Contains(v, "+") {
+		t.Fatalf("feedback banner clipped off at 60x18:\n%s", v)
+	}
+}

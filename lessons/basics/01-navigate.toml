@@ -34,18 +34,9 @@ desc = "Change directory. No argument or ~ goes home, .. goes up, - goes back to
 example = "cd ~/projects/site"
 
 [[step]]
-kind = "read"
-prompt = """
-The filesystem is one tree rooted at `/`. Your home is `/home/<you>`, shortened to `~`. In this sandbox the home is `/home/learner`.
-
-Files whose names start with a dot (`.bashrc`, `.config/`) are **hidden**: plain `ls` skips them, `ls -a` shows them.
-
-Omarchy note: in your own terminal `ls` is an alias for `eza -lh` (colours, icons) and `cd` is an alias for zoxide's `zd`. The sandbox uses the plain commands. Run `command ls` in your terminal to get the real `ls`.
-"""
-
-[[step]]
 kind = "do"
 prompt = "Print the absolute path of the directory you are in."
+note = "The filesystem is one tree rooted at `/`. Your home is `/home/<you>` (`~`), or `/home/learner` in this sandbox."
 hint = "Three letters: *print working directory*."
 answer = "pwd"
 explain = "You start in your home directory. Every new terminal does too."
@@ -63,12 +54,16 @@ pattern = '^pwd'
 [[step]]
 kind = "do"
 prompt = "List everything in your home, hidden files included, in long format."
+note = "Names starting with `.` are hidden: `ls` skips them unless you pass `-a`. (Omarchy aliases `ls` to `eza -lh`; this sandbox runs plain `ls`.)"
 hint = "`ls` takes `-l` for long format and `-a` for all files. Flags combine: `-la`."
 answer = "ls -la"
 explain = "`.` and `..` appear too: they are the directory itself and its parent. `ls -A` hides those two."
 [[step.check]]
 type = "command_regex"
-pattern = '^ls\b.*-[a-zA-Z]*[aA]'
+pattern = '^ls\b.*(\s-[a-zA-Z]*[aA]|\s--(all|almost-all)\b)'
+[[step.check]]
+type = "command_regex"
+pattern = '^ls\b.*(\s-[a-zA-Z]*l|\s--format=(long|verbose)\b)'
 [[step.check]]
 type = "output_contains"
 text = ".secret"
@@ -76,6 +71,7 @@ text = ".secret"
 [[step]]
 kind = "do"
 prompt = "Move into the `css` folder inside `projects/site`, in one command, using a relative path."
+note = "Habit: **Tab** completes commands and paths as you type — press Tab again to list matches."
 hint = "Separate the folder names with `/`. Tab completes names as you type."
 answer = "cd projects/site/css"
 explain = "A relative path starts from where you are. `cd ~/projects/site/css` would also work from anywhere."
@@ -106,6 +102,12 @@ choices = [
   "/notes",
 ]
 correct = 1
+why = [
+  "That goes up only one level (../notes), not two.",
+  "",
+  "That goes up three levels (../../../notes) — one too far.",
+  "No leading / here, and two .. steps don't climb all the way to root.",
+]
 explain = "The first `..` goes to `projects`, the second to `/home/learner`, then into `notes`."
 
 [[step]]
@@ -119,4 +121,4 @@ type = "cwd"
 path = "notes"
 [[step.check]]
 type = "command_regex"
-pattern = '^cd (~|\$HOME|/home/learner)/notes/?$'
+pattern = '''^cd (~|"?(\$(HOME|\{HOME\})|/home/learner)"?|'/home/learner')/notes/?$|^cd "(\$(HOME|\{HOME\})|/home/learner)/notes/?"$|^cd '/home/learner/notes/?'$'''

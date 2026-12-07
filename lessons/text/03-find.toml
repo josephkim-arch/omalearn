@@ -41,6 +41,7 @@ example = "find . -name '*.tmp' -exec rm {} +"
 [[step]]
 kind = "do"
 prompt = "Find all files ending in `.jpg` under `photos`."
+note = "`find DIR TESTS...` walks a tree: `-name`/`-iname` glob (quote `*` so bash won't expand it), `-type f|d`, `-size +1M`, `-mtime +7`."
 hint = "`find DIR -name 'PATTERN'`. `*` matches any characters."
 answer = "find photos -name '*.jpg'"
 explain = "`-name` matches the file name only, not the directories above it. `Snow.JPG` was missed: matching is case-sensitive."
@@ -72,6 +73,12 @@ choices = [
   "Without quotes find skips subdirectories",
 ]
 correct = 0
+why = [
+  "",
+  "Notice photos and -name aren't quoted — plain words work fine without quotes.",
+  "Quotes don't affect case — -name stays case-sensitive (-iname ignores case).",
+  "find always walks subdirectories regardless of quotes (-maxdepth controls depth).",
+]
 explain = "Unquoted, the shell replaces `*.jpg` with matching names in the *current* directory. If there are any, find gets the wrong pattern."
 
 [[step]]
@@ -132,6 +139,7 @@ pattern = '-mtime \+'
 [[step]]
 kind = "do"
 prompt = "Delete those old log files with a single `find` command, leaving the recent ones alone."
+note = "Act on matches with `-delete` or `-exec CMD {} +` (`{}` is replaced by matched paths). Test without the action first."
 hint = "End the previous command with `-delete`, or with `-exec rm {} +`. Run it without the delete part first to see what would go."
 answer = "find logs -name '*.log' -mtime +7 -exec rm {} +"
 explain = "`{}` stands for the found paths. `-exec CMD {} +` passes many paths to one CMD; `-exec CMD {} \\;` runs CMD once per file. `-delete` is the built-in shortcut."

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 )
@@ -36,11 +37,13 @@ type Check struct {
 	Text    string `toml:"text"`
 	Pattern string `toml:"pattern"`
 	Mode    string `toml:"mode"`
+	Msg     string `toml:"msg"`
 }
 
 type Step struct {
 	Kind    string   `toml:"kind"`
 	Prompt  string   `toml:"prompt"`
+	Note    string   `toml:"note"`
 	Hint    string   `toml:"hint"`
 	Answer  string   `toml:"answer"`
 	Explain string   `toml:"explain"`
@@ -49,6 +52,7 @@ type Step struct {
 	Accept  []string `toml:"accept"`
 	Choices []string `toml:"choices"`
 	Correct int      `toml:"correct"`
+	Why     []string `toml:"why"`
 	Command string   `toml:"command"`
 	Card    *bool    `toml:"card"`
 
@@ -74,10 +78,13 @@ type Curriculum struct {
 
 // IsCard reports whether a completed step becomes a review card.
 func (s *Step) IsCard() bool {
+	if s.Kind != "quiz" && s.Kind != "type" {
+		return false
+	}
 	if s.Card != nil {
 		return *s.Card
 	}
-	return s.Kind == "quiz" || s.Kind == "type"
+	return true
 }
 
 var spaces = regexp.MustCompile(`\s+`)
@@ -223,6 +230,12 @@ func validate(l *Lesson) []string {
 		if s.Prompt == "" {
 			e = append(e, at+": empty prompt")
 		}
+		if s.Card != nil && *s.Card && s.Kind != "quiz" && s.Kind != "type" {
+			e = append(e, at+": card = true is only valid for quiz and type steps")
+		}
+		if s.Kind != "quiz" && len(s.Why) > 0 {
+			e = append(e, at+": why is only valid for quiz steps")
+		}
 		switch s.Kind {
 		case "read":
 		case "do":
@@ -265,6 +278,22 @@ func validate(l *Lesson) []string {
 		case "quiz":
 			if len(s.Choices) < 2 || s.Correct < 0 || s.Correct >= len(s.Choices) {
 				e = append(e, at+": needs >=2 choices and a valid correct index")
+			} else if len(s.Why) > 0 {
+				if len(s.Why) != len(s.Choices) {
+					e = append(e, fmt.Sprintf("%s: why has %d entries, want %d (one per choice)", at, len(s.Why), len(s.Choices)))
+				} else {
+					if s.Why[s.Correct] != "" {
+						e = append(e, fmt.Sprintf("%s: why[%d] (the correct choice) must be empty", at, s.Correct))
+					}
+					for wi, w := range s.Why {
+						if strings.ContainsAny(w, "\r\n") {
+							e = append(e, fmt.Sprintf("%s: why[%d] must be single-line", at, wi))
+						}
+						if n := utf8.RuneCountInString(w); n > 96 {
+							e = append(e, fmt.Sprintf("%s: why[%d] exceeds 96 runes (%d)", at, wi, n))
+						}
+					}
+				}
 			}
 		case "explore":
 			if s.Command == "" {

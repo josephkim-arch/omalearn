@@ -34,23 +34,9 @@ desc = "Apply MODE to DIR and everything inside it."
 example = "chmod -R go-w ~/projects"
 
 [[step]]
-kind = "read"
-prompt = """
-Each octal digit is a sum of r=4, w=2, x=1: `7` = `rwx`, `6` = `rw-`, `5` = `r-x`, `4` = `r--`, `0` = `---`.
-
-Common modes:
-
-- `755`: programs and normal directories
-- `644`: normal files
-- `700`: private directory
-- `600`: private file (SSH keys, tokens)
-
-Use symbolic mode to *change* one bit and keep the rest; use octal to *set* the whole mode.
-"""
-
-[[step]]
 kind = "do"
 prompt = "Make `backup.sh` executable for its owner only, leaving the other bits alone."
+note = "Symbolic mode (`u` owner, `g` group, `o` others, `a` all; `+`/`-`/`=`) changes specific bits without touching the rest."
 hint = "Symbolic: who (`u`), add (`+`), what (`x`)."
 answer = "chmod u+x backup.sh"
 explain = "`chmod +x` without a *who* adds x for everyone not blocked by your umask, usually giving 755."
@@ -80,6 +66,7 @@ mode = "600"
 [[step]]
 kind = "quiz"
 prompt = "What does `chmod 640 file` produce?"
+note = "Each octal digit sums `r=4`, `w=2`, `x=1` (`7=rwx`, `6=rw-`, `5=r-x`, `4=r--`, `0=---`)."
 choices = [
   "-rw-r-----",
   "-rwxr-----",
@@ -87,11 +74,18 @@ choices = [
   "-r--r-----",
 ]
 correct = 0
+why = [
+  "",
+  "-rwxr----- is 740: rwx adds up to 4+2+1 = 7, not 6.",
+  "-rw-rw---- is 660: the group triplet rw- is 4+2 = 6, not 4.",
+  "-r--r----- is 440: the owner triplet r-- is 4, not 6.",
+]
 explain = "6 = 4+2 = `rw-`, 4 = `r--`, 0 = `---`."
 
 [[step]]
 kind = "do"
 prompt = "Using octal, set `notes.txt` to: owner read and write, group read, others nothing."
+note = "Common modes: `755` programs/dirs, `644` normal files, `700` private dir, `600` private file (SSH keys, tokens)."
 hint = "Add up r=4, w=2, x=1 for each of the three groups."
 answer = "chmod 640 notes.txt"
 explain = "Octal always sets all nine bits, whatever they were before."
@@ -117,6 +111,7 @@ mode = "755"
 [[step]]
 kind = "do"
 prompt = "Everything in `site/` is private right now. Recursively let group and others read every file and enter every directory, without making the files executable."
+note = "`-R` applies `chmod` recursively. Capital `X` adds execute only to directories (and already-executable files), leaving plain files alone."
 hint = "`chmod -R` with a symbolic mode. Capital `X` adds execute to directories only (and files that already had it)."
 answer = "chmod -R go+rX site"
 explain = "With a lowercase `x`, `index.html` and `main.css` would become executable too. `chmod -R 755` has the same problem."

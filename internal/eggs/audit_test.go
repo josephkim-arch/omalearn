@@ -93,7 +93,7 @@ func TestAudit(t *testing.T) {
 					}
 				}
 			}
-			rows = append(rows, row{name, "oma-" + m.String(), !p.Dark, 0, 0, minC})
+			rows = append(rows, row{name, "dhh-" + m.String(), !p.Dark, 0, 0, minC})
 		}
 	}
 	// worst offenders
@@ -107,7 +107,7 @@ func TestAudit(t *testing.T) {
 	fmt.Fprintln(&b, "lowest mascot face contrast:")
 	n := 0
 	for _, r := range rows {
-		if strings.HasPrefix(r.what, "oma-") && n < 15 {
+		if strings.HasPrefix(r.what, "dhh-") && n < 15 {
 			fmt.Fprintf(&b, "  %-8s %-28s %-12s %.2f\n", map[bool]string{true: "light", false: "dark"}[r.light], r.theme, r.what, r.minFace)
 			n++
 		}

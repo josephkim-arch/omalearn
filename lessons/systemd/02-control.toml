@@ -37,6 +37,7 @@ example = "sudo systemctl daemon-reload"
 [[step]]
 kind = "type"
 prompt = "Your Bluetooth headphones stopped connecting. Restart the Bluetooth service."
+note = "System services need `sudo`: `start`/`stop`/`restart` act now; `enable`/`disable` control boot; add `--now` to do both at once."
 hint = "Stop and start in one verb. System services need root."
 answer = "sudo systemctl restart bluetooth"
 accept = ['^sudo systemctl restart bluetooth(\.service)?$']
@@ -52,6 +53,12 @@ choices = [
   "Only after you log out and back in.",
 ]
 correct = 1
+why = [
+  "systemctl enable only creates boot symlinks; it does not start the unit.",
+  "",
+  "enable already reloads systemd's config, and daemon-reload never starts units.",
+  "sshd is a system service, so logging out and back in will not launch it.",
+]
 explain = "`enable` creates the links that start the unit at boot and nothing more. `start` acts now. `enable --now` does both."
 
 [[step]]
@@ -78,6 +85,12 @@ choices = [
   "Nothing, systemd watches unit files.",
 ]
 correct = 0
+why = [
+  "",
+  "systemctl has no reload-all verb and rejects it as an unknown command.",
+  "enable --force needs a unit name and overwrites conflicting boot symlinks.",
+  "systemd caches loaded unit files in memory instead of watching disk edits.",
+]
 explain = "systemd keeps unit files in memory. `daemon-reload` makes it read them again; systemctl warns you if it notices you forgot. For small changes, `sudo systemctl edit UNIT` writes an override and reloads for you."
 
 [[step]]
@@ -90,6 +103,12 @@ choices = [
   "`sudo systemctl mask sshd`",
 ]
 correct = 1
+why = [
+  "disable removes boot symlinks and leaves a running service still up.",
+  "",
+  "disable --now stops the service and also turns off auto-start at boot.",
+  "mask links the unit to /dev/null, blocking boot and manual starts alike.",
+]
 explain = "`stop` only affects now. `disable` only affects boot. `disable --now` does both. `mask` blocks the unit from starting at all, even when another unit asks."
 
 [[step]]

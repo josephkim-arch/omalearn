@@ -41,7 +41,6 @@ type proc struct {
 	termAt     time.Duration
 	pending    bool // TERM arrived while stopped
 	triedTerm  bool
-	born       time.Duration
 	progress   float64
 	nextChild  time.Duration
 	goneAt     time.Duration // >0: exited, row fades then disappears
@@ -157,7 +156,7 @@ func (g *rogue) pick(names []string) string { return names[g.c.rng.IntN(len(name
 
 func (g *rogue) spawn(k pkind) {
 	g.nextPID += 1 + g.c.rng.IntN(60)
-	p := &proc{pid: g.nextPID, ppid: 1244, user: g.user, kind: k, state: 'R', born: g.alive, cpu: 5, mem: 3 + g.c.rng.Float64()*3}
+	p := &proc{pid: g.nextPID, ppid: 1244, user: g.user, kind: k, state: 'R', cpu: 5, mem: 3 + g.c.rng.Float64()*3}
 	if g.c.rng.IntN(3) == 0 {
 		p.ppid = 1
 	}
@@ -188,7 +187,7 @@ func spawnGap(alive time.Duration) float64 {
 
 func (g *rogue) spawnZombie(parent *proc) {
 	g.nextPID += 1 + g.c.rng.IntN(8)
-	g.procs = append(g.procs, &proc{pid: g.nextPID, ppid: parent.pid, user: parent.user, name: "[worker] <defunct>", kind: kZombie, state: 'Z', born: g.alive})
+	g.procs = append(g.procs, &proc{pid: g.nextPID, ppid: parent.pid, user: parent.user, name: "[worker] <defunct>", kind: kZombie, state: 'Z'})
 }
 
 func (g *rogue) step(dt time.Duration) {
@@ -436,20 +435,31 @@ func (g *rogue) key(k tea.KeyPressMsg) {
 		i = 0
 	case "end":
 		i = len(rows) - 1
-	case "P", "M", "N":
-		g.sortBy = k.String()
+	case "P", "p":
+		g.sortBy = "P"
 		g.noteSel(g.rows())
+		g.c.play("tick")
 		return
-	case "t":
+	case "M", "m":
+		g.sortBy = "M"
+		g.noteSel(g.rows())
+		g.c.play("tick")
+		return
+	case "N", "n":
+		g.sortBy = "N"
+		g.noteSel(g.rows())
+		g.c.play("tick")
+		return
+	case "t", "T":
 		g.signal(15)
 		return
-	case "k", "9":
+	case "k", "K", "9":
 		g.signal(9)
 		return
-	case "s":
+	case "s", "S":
 		g.signal(19)
 		return
-	case "c":
+	case "c", "C":
 		g.signal(18)
 		return
 	default:
@@ -503,8 +513,10 @@ func (g *rogue) signal(sig int) {
 		case full != "":
 			say(s.red, "%s stopped%s", p.name, full)
 		case p.kind == kJob:
+			g.c.play("toggle")
 			say(s.blue, "%s paused (STOP, 19): c on its row resumes it", p.name)
 		default:
+			g.c.play("toggle")
 			say(s.blue, "%s got STOP (19): no CPU, keeps its memory", p.name)
 		}
 		return
@@ -519,6 +531,7 @@ func (g *rogue) signal(sig int) {
 			g.term(p)
 			return
 		}
+		g.c.play("toggle")
 		say(s.blue, "%s continues (CONT, 18)", p.name)
 		return
 	case 15:
@@ -659,10 +672,10 @@ func (g *rogue) footer(w int) string {
 	// extras by priority (esc, then sorting, then arrows), shown in a fixed order
 	room := w - lipgloss.Width(out)
 	sortHint := "  P/M/N sort"
-	if room < len("  esc quit")+len(sortHint)+len("  ↑↓ pick") {
+	if room < len("  esc pause")+len(sortHint)+len("  ↑↓ pick") {
 		sortHint = "  P sort"
 	}
-	extras := []string{"  ↑↓ pick", sortHint, "  esc quit"}
+	extras := []string{"  ↑↓ pick", sortHint, "  esc pause"}
 	show := make([]bool, len(extras))
 	for _, i := range []int{2, 1, 0} {
 		if n := lipgloss.Width(extras[i]); n <= room {
@@ -708,12 +721,42 @@ func (g *rogue) body(w, h int) []string {
 	if iw < 70 {
 		pidW = 5
 	}
-	head := fmt.Sprintf("  %*s %*s %-*s %5s %5s S COMMAND", pidW, "PID", pidW, "PPID", userW, "USER", "%CPU", "%MEM")
-	by := map[string]string{"N": "PID", "P": "%CPU", "M": "%MEM"}[g.sortBy]
-	if len(head)+len("sorted by ")+len(by)+3 <= iw {
-		head = spread(head, "sorted by "+by+" ", iw)
+	headSt := lipgloss.NewStyle().Foreground(s.ink).Background(s.sel).Bold(true)
+	actSt := s.on(s.accent)
+	colHead := func(key, text string, width int) string {
+		padN := max(0, width-lipgloss.Width(text))
+		if g.sortBy == key {
+			return headSt.Render(strings.Repeat(" ", padN)) + actSt.Render(text)
+		}
+		return headSt.Render(strings.Repeat(" ", padN) + text)
 	}
-	add(lipgloss.NewStyle().Foreground(s.ink).Background(s.sel).Bold(true).Render(padTo(head, iw)))
+	pidLbl, cpuLbl, memLbl := "PID", "%CPU", "%MEM"
+	switch g.sortBy {
+	case "N":
+		pidLbl = "PID▲"
+	case "P":
+		cpuLbl = "%CPU▼"
+	case "M":
+		memLbl = "%MEM▼"
+	}
+	head := headSt.Render("  ") +
+		colHead("N", pidLbl, pidW) +
+		headSt.Render(fmt.Sprintf(" %*s %-*s ", pidW, "PPID", userW, "USER")) +
+		colHead("P", cpuLbl, 5) +
+		headSt.Render(" ") +
+		colHead("M", memLbl, 5) +
+		headSt.Render(" S COMMAND")
+	by := map[string]string{"N": "PID", "P": "%CPU", "M": "%MEM"}[g.sortBy]
+	hw := lipgloss.Width(head)
+	rightNote := "sorted by " + by + " "
+	if hw+len(rightNote)+2 <= iw {
+		head += headSt.Render(strings.Repeat(" ", iw-hw-len(rightNote)) + rightNote)
+	} else if hw < iw {
+		head += headSt.Render(strings.Repeat(" ", iw-hw))
+	} else {
+		head = padTo(head, iw)
+	}
+	add(head)
 	rows := g.rows()
 	// the table gets a fixed height (up to 20 rows), with the selected
 	// process's details and messages right below it
@@ -737,22 +780,35 @@ func (g *rogue) body(w, h int) []string {
 	for len(out) < top+room {
 		out = append(out, "")
 	}
+	hotBelow := false
+	if g.sortBy == "N" {
+		for i := off + room; i < len(rows); i++ {
+			if rows[i].hog() && rows[i].state == 'R' {
+				hotBelow = true
+				break
+			}
+		}
+	}
 
 	// detail of the selected process + message
+	var bottom []string
+	addB := func(l string) { bottom = append(bottom, pad+l) }
 	if p := g.find(g.sel); p != nil {
-		add(g.detail(p, iw))
+		addB(g.detail(p, iw))
 	} else {
-		add("")
+		addB("")
 	}
 	switch l := g.warning(); {
 	case g.c.bannerOn():
-		add(s.b(g.c.bannerCol).Render(trunc(g.c.banner, iw)))
+		addB(s.b(g.c.bannerCol).Render(trunc(g.c.banner, iw)))
 	case l != "":
-		add(s.b(s.red).Render(trunc(l, iw)))
+		addB(s.b(s.red).Render(trunc(l, iw)))
+	case hotBelow:
+		addB(s.b(s.orange).Render(trunc(" ↓ hot hog below · P sorts %CPU", iw)))
 	default:
-		add("")
+		addB("")
 	}
-	return fitLines(out, h)
+	return settleNear(out, bottom, h, 0)
 }
 
 // warning is the advice line under the table while nothing flashes. Full

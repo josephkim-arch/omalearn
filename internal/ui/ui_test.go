@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -77,15 +79,22 @@ func newApp(t *testing.T, w, h int, prep func(st *progress.State)) *App {
 
 func key(s string) tea.KeyPressMsg {
 	named := map[string]rune{"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab,
-		"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight, "pgdown": tea.KeyPgDown}
+		"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
+		"pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp,
+		"f1": tea.KeyF1, "f2": tea.KeyF2, "f3": tea.KeyF3, "f4": tea.KeyF4, "f5": tea.KeyF5, "f6": tea.KeyF6, "f7": tea.KeyF7}
 	if r, ok := named[s]; ok {
 		return tea.KeyPressMsg{Code: r}
 	}
 	if s == "space" {
 		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
-	if rest, ok := strings.CutPrefix(s, "alt+"); ok {
-		return tea.KeyPressMsg{Code: []rune(rest)[0], Mod: tea.ModAlt}
+	for pre, mod := range map[string]tea.KeyMod{"alt+": tea.ModAlt, "shift+": tea.ModShift, "ctrl+": tea.ModCtrl} {
+		if rest, ok := strings.CutPrefix(s, pre); ok {
+			if r, ok := named[rest]; ok {
+				return tea.KeyPressMsg{Code: r, Mod: mod}
+			}
+			return tea.KeyPressMsg{Code: []rune(rest)[0], Mod: mod}
+		}
 	}
 	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 }
@@ -97,7 +106,7 @@ func typeText(a *App, s string) {
 }
 
 func TestKeyHelper(t *testing.T) {
-	for _, k := range []string{"enter", "esc", "a", "alt+h", "space", "1", "pgdown"} {
+	for _, k := range []string{"enter", "esc", "a", "alt+h", "space", "1", "pgdown", "pgup", "alt+right", "alt+left", "shift+tab", "shift+up", "f3", "f6", "f7", "alt+g", "alt+/", "ctrl+f"} {
 		if got := key(k).String(); got != k {
 			t.Errorf("key(%q).String() = %q", k, got)
 		}
@@ -200,13 +209,15 @@ func screenTour(t *testing.T, w, h int, mascotOn bool) {
 		dump(t, fmt.Sprintf("%dx%d-%s-%s", w, h, map[bool]string{true: "mascot", false: "nomascot"}[mascotOn], name), frame)
 	}
 	check("home")
+	a.openTracks()
+	check("tracks")
 	a.focusL = true
-	check("home lessons")
+	check("tracks lessons")
 	a.track = len(a.cur.Tracks) - 1
-	check("home last track")
+	check("tracks last track")
 
-	// every step kind, plus the done screen
-	for _, kind := range []string{"read", "do", "type", "quiz", "explore"} {
+	// every active step kind, plus the done screen
+	for _, kind := range []string{"do", "type", "quiz", "explore"} {
 		l, i := findStep(t, kind)
 		a.openLesson(l)
 		a.ls.enter(a, i)
@@ -233,13 +244,27 @@ func screenTour(t *testing.T, w, h int, mascotOn bool) {
 		a.ls.solve(a)
 		check("lesson " + kind + " solved")
 	}
+	// the Guide's tabs (Briefing, Commands, Steps, Keys) and Commands search
+	a.openLesson(a.cur.Lesson("hyprland-04-config"))
+	for _, tab := range []string{"1", "2", "3", "4"} {
+		a.Update(key("alt+g"))
+		a.Update(key(tab))
+		check("guide tab " + tab)
+		a.Update(key("esc"))
+	}
+	a.Update(key("alt+/"))
+	typeText(a, "ps")
+	check("guide search")
+	a.Update(key("esc"))
+	a.Update(key("esc"))
+	a.Update(key("esc"))
 	a.ls.step = len(a.ls.l.Steps) - 1
 	a.ls.next(a)
 	check("done")
-	a.held = &heldCeleb{lesson: "A Lesson", track: "A Track", level: 7}
+	a.held = &heldCeleb{lesson: "A Lesson", track: "A Track"}
 	a.flushHeld()
 	check("done with banner")
-	a.achieve(progress.Achievements[:3])
+	a.toast("EASTER EGG", "\U000F0AAF", "easter egg found (1/30)", "sl", a.sty.magenta)
 	check("done with banner+toast")
 	settle(t, a)
 
@@ -274,13 +299,6 @@ func screenTour(t *testing.T, w, h int, mascotOn bool) {
 	a.Update(key("x"))
 	check("arcade after new best")
 	settle(t, a)
-
-	a.openTrophies()
-	check("trophies")
-	a.tv.focus = 1
-	check("trophies stats")
-	a.Update(key("pgdown"))
-	check("trophies stats scrolled")
 
 	a.openOptions()
 	check("options")
@@ -345,18 +363,62 @@ func TestIdleDoesNotTick(t *testing.T) {
 	if a.busy() || a.kick() != nil {
 		t.Fatal("home ticks while idle")
 	}
+	a.openTracks()
+	settle(t, a)
+	if a.busy() || a.kick() != nil {
+		t.Fatal("tracks ticks while idle")
+	}
 	l, i := findStep(t, "quiz")
 	a.openLesson(l)
 	a.ls.enter(a, i)
 	a.Update(prepDoneMsg{step: i})
 	settle(t, a)
 	if a.busy() || a.kick() != nil {
-		t.Fatal("lesson ticks while idle")
+		t.Fatal("quiz lesson ticks while idle")
 	}
-	a.openTrophies()
+	dl, di := findStep(t, "do")
+	a.openLesson(dl)
+	a.ls.enter(a, di)
+	a.Update(prepDoneMsg{step: di})
 	settle(t, a)
 	if a.busy() || a.kick() != nil {
-		t.Fatal("trophies tick while idle")
+		t.Fatal("do lesson ticks while idle")
+	}
+	// Reverse-i-search open must not tick while idle.
+	a.addShellHist("pwd")
+	a.Update(key("ctrl+r"))
+	typeText(a, "p")
+	settle(t, a)
+	if !a.ls.rs || a.busy() || a.kick() != nil {
+		t.Fatal("reverse-i-search ticks while idle")
+	}
+	a.Update(key("ctrl+g"))
+	// Completion row open must not tick while idle.
+	a.Update(key("tab"))
+	settle(t, a)
+	if len(a.ls.comps) == 0 || a.busy() || a.kick() != nil {
+		t.Fatal("completion row ticks while idle")
+	}
+	el, ei := findStep(t, "explore")
+	a.openLesson(el)
+	a.ls.enter(a, ei)
+	a.Update(prepDoneMsg{step: ei})
+	a.Update(exploreDoneMsg{step: ei, out: "ok\n"})
+	settle(t, a)
+	if a.busy() || a.kick() != nil {
+		t.Fatal("explore lesson ticks while idle")
+	}
+	// Guide › Commands with search focused and a query typed must not tick while idle.
+	a.Update(key("alt+/"))
+	typeText(a, "dir")
+	settle(t, a)
+	if a.busy() || a.kick() != nil {
+		t.Fatal("guide commands search ticks while idle")
+	}
+	a.openOptions()
+	settle(t, a)
+	if a.busy() || a.kick() != nil {
+		t.Fatal("options ticks while idle")
 	}
 }
 
@@ -366,7 +428,16 @@ func TestCelebrationLifecycle(t *testing.T) {
 	settle(t, a)
 	a.celebrate("lesson", "LESSON COMPLETE", "Files")
 	a.celebrate("step", "", "", 50, 1, 50, 20)
-	a.achieve(progress.Achievements[:2])
+	hasSweep := false
+	for _, it := range a.fx.items {
+		if it.sweep {
+			hasSweep = true
+		}
+	}
+	if !hasSweep {
+		t.Fatal("step celebration did not spawn a bottom-border EdgeSweep item")
+	}
+	a.toast("EASTER EGG", "\U000F0AAF", "easter egg found (1/30)", "sl", a.sty.magenta)
 	if c := a.kick(); c == nil || !a.fx.ticking {
 		t.Fatal("celebration did not start the ticker")
 	}
@@ -376,7 +447,7 @@ func TestCelebrationLifecycle(t *testing.T) {
 	if !strings.Contains(xansi.Strip(frame), "█") {
 		t.Error("banner big text not drawn")
 	}
-	if !strings.Contains(xansi.Strip(frame), progress.Achievements[0].Title) {
+	if !strings.Contains(xansi.Strip(frame), "easter egg found") {
 		t.Error("toast not drawn")
 	}
 	settle(t, a)
@@ -384,30 +455,30 @@ func TestCelebrationLifecycle(t *testing.T) {
 		t.Fatal("fx did not end")
 	}
 	// a key dismisses a blocking banner and is consumed
-	a.celebrate("levelup", "LEVEL 3", "Prompt Apprentice")
-	a.Update(key("t"))
+	a.celebrate("daily", "DAILY DONE", "see you tomorrow")
+	a.Update(key("o"))
 	if len(a.fx.banners) != 0 || a.scr != scrHome {
 		t.Fatalf("banner not dismissed by key (scr %d)", a.scr)
 	}
 }
 
-// Effects off: no overlays, no ticks; achievements become a footer note.
+// Effects off: no overlays, no ticks; toasts become a footer note.
 func TestEffectsOff(t *testing.T) {
 	a := newApp(t, 80, 24, func(st *progress.State) { st.Settings.Effects = false })
 	a.celebrate("lesson", "LESSON COMPLETE", "")
-	a.achieve(progress.Achievements[:1])
+	a.toast("EASTER EGG", "\U000F0AAF", "easter egg found (1/30)", "sl", a.sty.magenta)
 	if len(a.fx.items)+len(a.fx.banners)+len(a.fx.toasts) != 0 {
 		t.Fatal("overlays with effects off")
 	}
 	if a.kick() != nil || a.animating() || a.shimmerT() >= 0 {
 		t.Fatal("animating with effects off")
 	}
-	if !strings.Contains(a.note, progress.Achievements[0].Title) {
-		t.Fatalf("achievement note missing: %q", a.note)
+	if !strings.Contains(a.note, "easter egg found") {
+		t.Fatalf("toast fallback note missing: %q", a.note)
 	}
 	// turning effects off in Options drops queued overlays
 	b := newApp(t, 80, 24, nil)
-	b.achieve(progress.Achievements[:3])
+	b.toast("EASTER EGG", "\U000F0AAF", "easter egg found (1/30)", "sl", b.sty.magenta)
 	b.openOptions()
 	b.ov.sel = 1
 	b.Update(key("right"))
@@ -526,15 +597,11 @@ func TestStepEventsAndCombo(t *testing.T) {
 	a.st.Done[l.ID][i] = false
 	a.openLesson(l)
 	a.combo = 4
-	xp := a.st.XP
 	solveQuiz(true)
 	if a.combo != 5 || a.st.Stat("steps") != 2 || a.st.Stat("firsttry") != 1 {
 		t.Fatalf("first-try solve: combo %d steps %d firsttry %d", a.combo, a.st.Stat("steps"), a.st.Stat("firsttry"))
 	}
-	if got, want := a.st.XP-xp, progress.XPQuiz+progress.ComboBonus(5); got != want {
-		t.Fatalf("xp %d, want %d", got, want)
-	}
-	// replay: no stats, no combo, no xp
+	// replay: no stats, no combo
 	solveQuiz(true)
 	if a.combo != 5 || a.st.Stat("steps") != 2 {
 		t.Fatal("replayed step counted")
@@ -572,7 +639,6 @@ func TestLessonFinish(t *testing.T) {
 		for i := range len(l.Steps) - 1 {
 			st.Done[l.ID][i] = true
 		}
-		st.XP = 95 // the lesson bonus crosses level 2
 	})
 	settle(t, a)
 	last := len(l.Steps) - 1
@@ -580,25 +646,16 @@ func TestLessonFinish(t *testing.T) {
 	a.ls.enter(a, last)
 	a.Update(prepDoneMsg{step: last})
 	a.Update(exploreDoneMsg{step: last, out: "ok"})
+	// Explore shows its explanation alongside output and advances in one Enter.
 	a.Update(key("enter"))
 	if a.st.Finished[l.ID] == "" || a.st.Stat("lessons") != 1 {
 		t.Fatal("lesson not finished/recorded")
 	}
-	if strings.TrimSpace(l.Steps[last].Explain) != "" {
-		// the first enter shows the explanation, the second continues
-		if a.scr != scrLesson || !a.ls.solved {
-			t.Fatalf("screen %d: explanation skipped", a.scr)
-		}
-		a.Update(key("enter"))
-	}
 	if a.scr != scrDone {
 		t.Fatalf("screen %d, want done", a.scr)
 	}
-	if len(a.fx.banners) != 1 || a.fx.banners[0].kind != "lesson" || !strings.Contains(a.fx.banners[0].sub, "level 2") {
-		t.Fatalf("lesson banner with level-up missing: %+v", a.fx.banners)
-	}
-	if !a.st.Unlocked("first_lesson") {
-		t.Error("first_lesson not unlocked")
+	if len(a.fx.banners) != 1 || a.fx.banners[0].kind != "lesson" || a.fx.banners[0].sub != l.Title {
+		t.Fatalf("lesson banner missing: %+v", a.fx.banners)
 	}
 	settle(t, a)
 	a.Update(key("esc"))
@@ -610,14 +667,13 @@ func TestLessonFinish(t *testing.T) {
 func TestDaily(t *testing.T) {
 	l, i := findStep(t, "quiz")
 	a := newApp(t, 80, 24, func(st *progress.State) {
-		st.CompleteStep(l.ID, i, len(l.Steps), 5, "")
+		st.CompleteStep(l.ID, i, len(l.Steps), 0, "")
 		st.LastLesson = "basics-01-files"
 	})
 	dl, di, ok := a.dailyStep()
 	if !ok || dl != l || di != i {
 		t.Fatalf("daily step = %v %d, want %s %d", dl, di, l.ID, i)
 	}
-	xp := a.st.XP
 	a.Update(key("d"))
 	if a.ls == nil || a.ls.daily != i || a.scr != scrLesson {
 		t.Fatal("daily did not open")
@@ -628,8 +684,8 @@ func TestDaily(t *testing.T) {
 			a.Update(key(fmt.Sprint(d + 1)))
 		}
 	}
-	if !a.st.DailyDone() || a.st.XP-xp != progress.XPDaily {
-		t.Fatalf("daily not completed: done %v xp +%d", a.st.DailyDone(), a.st.XP-xp)
+	if !a.st.DailyDone() {
+		t.Fatal("daily not completed")
 	}
 	if a.st.LastLesson != "basics-01-files" {
 		t.Errorf("daily moved continue to %s", a.st.LastLesson)
@@ -656,16 +712,13 @@ func TestArcadeRecord(t *testing.T) {
 		t.Fatal("game did not start")
 	}
 	a.av.game = &fakeGame{res: arcade.Result{Game: "blitz", Score: 9000, Summary: "20 right"}}
-	a.celebrate("levelup", "LEVEL 9", "")
+	a.celebrate("daily", "DAILY DONE", "")
 	a.Update(key("x")) // goes to the game, not the banner
 	if a.scr != scrArcade || a.st.BestScore("blitz") != 9000 || a.st.Stat("games") != 1 || a.st.Scores["blitz"].Plays != 2 {
 		t.Fatalf("game not recorded: scr %d best %d", a.scr, a.st.BestScore("blitz"))
 	}
-	if !a.st.Unlocked("game_blitz") {
-		t.Error("goal achievement not unlocked")
-	}
-	if n := len(a.fx.banners); n != 2 || a.fx.banners[1].text != "NEW BEST" {
-		t.Errorf("want the new-best banner queued after the level banner, got %d banners", n)
+	if len(a.fx.toasts) == 0 || a.fx.toasts[0].head != "NEW BEST" {
+		t.Errorf("want NEW BEST toast, got %+v", a.fx.toasts)
 	}
 }
 
@@ -712,5 +765,267 @@ func TestIntroPlan(t *testing.T) {
 	a.Update(key("x"))
 	if a.scr != scrHome {
 		t.Fatalf("intro skip did not reach home (screen %d)", a.scr)
+	}
+}
+
+// heavyRemainderGlyphs scans a styled frame and reports any heavy bar cell "━"
+// drawn in s.sel or s.rail foreground (remaining progress must use thin "─").
+func heavyRemainderGlyphs(frame string, s styles) []string {
+	selHex := hexColor(s.sel)
+	railHex := hexColor(s.rail)
+	var bad []string
+	for y, line := range strings.Split(frame, "\n") {
+		fg := ""
+		rest := line
+		for len(rest) > 0 {
+			loc := sgrRe.FindStringSubmatchIndex(rest)
+			text := rest
+			if loc != nil {
+				text = rest[:loc[0]]
+			}
+			for _, r := range xansi.Strip(text) {
+				if r == '━' && (fg == selHex || fg == railHex) {
+					bad = append(bad, fmt.Sprintf("row %d '━' in fg %s", y, fg))
+				}
+			}
+			if loc == nil {
+				break
+			}
+			params := strings.Split(strings.ReplaceAll(rest[loc[2]:loc[3]], ":", ";"), ";")
+			rest = rest[loc[1]:]
+			for i := 0; i < len(params); i++ {
+				switch params[i] {
+				case "", "0", "39":
+					fg = ""
+				case "38":
+					if i+4 < len(params) && params[i+1] == "2" {
+						var rgb [3]int
+						for k := range rgb {
+							rgb[k], _ = strconv.Atoi(params[i+2+k])
+						}
+						fg = fmt.Sprintf("#%02x%02x%02x", rgb[0], rgb[1], rgb[2])
+						i += 4
+					} else if i+2 < len(params) && params[i+1] == "5" {
+						i += 2
+					}
+				case "48", "58":
+					if i+4 < len(params) && params[i+1] == "2" {
+						i += 4
+					} else if i+2 < len(params) && params[i+1] == "5" {
+						i += 2
+					}
+				}
+			}
+		}
+	}
+	return bad
+}
+
+// visitScreens walks the app through every screen and state at w×h, calling fn
+// with each screen label and composed frame.
+func visitScreens(t *testing.T, w, h int, fn func(name, frame string, a *App)) {
+	t.Helper()
+	a := newApp(t, w, h, func(st *progress.State) {
+		st.Streak, st.Best, st.LastActive = 4, 9, time.Now().Format("2006-01-02")
+	})
+	emit := func(name string) {
+		t.Helper()
+		fn(name, a.View().Content, a)
+	}
+	settle(t, a)
+	emit("home")
+	a.openTracks()
+	emit("tracks")
+	a.focusL = true
+	emit("tracks lessons")
+	for _, kind := range []string{"do", "type", "quiz", "explore"} {
+		l, i := findStep(t, kind)
+		a.openLesson(l)
+		a.ls.enter(a, i)
+		a.Update(prepDoneMsg{step: i})
+		a.Update(exploreDoneMsg{step: i, out: "ok\n"})
+		settle(t, a)
+		emit("lesson " + kind)
+		a.ls.solve(a)
+		settle(t, a)
+		emit("lesson " + kind + " solved")
+	}
+	a.openLesson(a.cur.Lesson("basics-01-navigate"))
+	a.Update(prepDoneMsg{step: 0})
+	settle(t, a)
+	for _, tab := range []string{"1", "2", "3", "4"} {
+		a.Update(key("alt+g"))
+		a.Update(key(tab))
+		emit("guide tab " + tab)
+		a.Update(key("esc"))
+	}
+	a.Update(key("alt+/"))
+	typeText(a, "dir")
+	emit("guide search dir")
+	a.Update(key("alt+g"))
+	a.ls.step = len(a.ls.l.Steps) - 1
+	a.ls.next(a)
+	settle(t, a)
+	emit("done")
+
+	a.openReview()
+	emit("review empty")
+	for _, kind := range []string{"quiz", "type"} {
+		l, i := findStep(t, kind)
+		a.st.Cards[lesson.CardID(l, i)] = &progress.Card{Box: 1, Due: "2000-01-01"}
+	}
+	a.openReview()
+	emit("review card")
+	a.rv.grade(a, true)
+	settle(t, a)
+	emit("review answered")
+	a.rv.i = len(a.rv.ids)
+	a.rv.load(a)
+	emit("review done")
+
+	a.Update(key("esc"))
+	a.cs = newCheatView(a)
+	a.scr = scrCheats
+	emit("cheats")
+
+	a.openArcade()
+	emit("arcade 0-score")
+	a.st.RecordGame("sprint", 150)
+	emit("arcade with-score")
+
+	a.openOptions()
+	emit("options")
+}
+
+// Round 3 (§3.1 / §5): No rendered frame on any screen draws "━" in s.sel or
+// s.rail foreground, and Arcade 60×18 at best=0 has no "━" on meter rows.
+func TestNoHeavyRemainder(t *testing.T) {
+	for _, tn := range []string{"dark", "light"} {
+		path := themes[tn]
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		t.Setenv("OMALEARN_THEME", path)
+		for _, sz := range [][2]int{{60, 18}, {80, 24}, {120, 36}} {
+			visitScreens(t, sz[0], sz[1], func(name, frame string, a *App) {
+				if bad := heavyRemainderGlyphs(frame, a.sty); len(bad) > 0 {
+					t.Errorf("%s %dx%d %s: heavy remainder glyphs: %v", tn, sz[0], sz[1], name, bad[:min(4, len(bad))])
+				}
+				if name == "arcade 0-score" && sz[0] == 60 && sz[1] == 18 {
+					rows := strings.Split(xansi.Strip(frame), "\n")
+					for y := 1; y < len(rows)-1; y++ {
+						if strings.Contains(rows[y], "━") {
+							t.Errorf("%s 60×18 arcade 0-score row %d has '━': %q", tn, y, rows[y])
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+var badEllipsisRe = regexp.MustCompile(`\S …|[,;:(]…`)
+
+// Round 3 (§3.1 / §5): Across the size sweep, no rendered line contains a
+// dangling-space ellipsis ("\S …") or punctuation-before-ellipsis ("[,;:(]…").
+// Header crumbs like "  … › " (space before "…") are allowed by construction.
+func TestNoMidWordEllipsis(t *testing.T) {
+	sweep := append(append([][2]int(nil), sizes...), [2]int{120, 36})
+	for _, sz := range sweep {
+		visitScreens(t, sz[0], sz[1], func(name, frame string, _ *App) {
+			for y, row := range strings.Split(xansi.Strip(frame), "\n") {
+				if m := badEllipsisRe.FindString(row); m != "" {
+					t.Errorf("%dx%d %s row %d: bad ellipsis %q in %q", sz[0], sz[1], name, y, m, row)
+				}
+			}
+		})
+	}
+}
+
+// Round 5 (Fable R6): Synthetic 1-step Kind: "read" lesson stays exercised across
+// the full size matrix, dark and light themes, scroll/solve/done transitions,
+// and contrast checks.
+func TestReadStepFixture(t *testing.T) {
+	synth := &lesson.Lesson{
+		ID:      "synth-read-fixture",
+		Title:   "Reading the Shell",
+		Level:   "beginner",
+		Summary: "Synthetic read step coverage fixture.",
+		Track:   &lesson.Track{ID: "synth", Title: "Synth", Icon: "󰆍"},
+		Steps: []lesson.Step{
+			{
+				Kind: "read",
+				Prompt: "Every command reads **stdin** and writes **stdout**.\n\n" +
+					"Use pipes (`|`) to connect one program's output into the next program's input without temporary files.\n\n" +
+					"- `pwd` prints the current directory.\n" +
+					"- `ls -la` lists every entry including dotfiles.\n" +
+					"- `grep -n` filters lines with line numbers.\n" +
+					"- `wc -l` counts lines cleanly.\n\n" +
+					"Keep commands small and composable so each step stays obvious.",
+				Explain: "Small tools connected with pipes beat giant monoliths.",
+			},
+		},
+	}
+
+	for _, tn := range []string{"dark", "light"} {
+		if path, ok := themes[tn]; ok {
+			if _, err := os.Stat(path); err == nil {
+				t.Setenv("OMALEARN_THEME", path)
+			}
+		}
+		for _, sz := range sizes {
+			w, h := sz[0], sz[1]
+			t.Run(fmt.Sprintf("%s/%dx%d", tn, w, h), func(t *testing.T) {
+				a := newApp(t, w, h, nil)
+				a.openLesson(synth)
+				settle(t, a)
+
+				frame := a.View().Content
+				checkFrame(t, "read-unsolved", frame, w, h, true)
+				if bad := lowContrast(frame, a.sty.pal); len(bad) > 0 {
+					t.Errorf("read-unsolved low contrast: %v", bad[:min(4, len(bad))])
+				}
+				p := xansi.Strip(frame)
+				if !strings.Contains(p, "READ") || !strings.Contains(p, "Got it") {
+					t.Errorf("read-unsolved missing badge or Got it button:\n%s", p)
+				}
+				if a.busy() || a.kick() != nil {
+					t.Errorf("read step ticks while idle")
+				}
+
+				if a.ls.bodyMax > 0 {
+					a.Update(key("down"))
+					if a.ls.bodyOff != 1 {
+						t.Errorf("down did not scroll read body: bodyOff=%d bodyMax=%d", a.ls.bodyOff, a.ls.bodyMax)
+					}
+					checkFrame(t, "read-scrolled", a.View().Content, w, h, true)
+					a.Update(key("up"))
+				}
+
+				// First enter marks solved and shows Explain with Continue button.
+				a.Update(key("enter"))
+				settle(t, a)
+				if !a.ls.solved || a.scr != scrLesson {
+					t.Fatalf("1st enter on read with Explain: solved=%v scr=%d", a.ls.solved, a.scr)
+				}
+				solvedFrame := a.View().Content
+				checkFrame(t, "read-solved", solvedFrame, w, h, true)
+				if bad := lowContrast(solvedFrame, a.sty.pal); len(bad) > 0 {
+					t.Errorf("read-solved low contrast: %v", bad[:min(4, len(bad))])
+				}
+				sp := xansi.Strip(solvedFrame)
+				if !strings.Contains(sp, "Done.") || !strings.Contains(sp, "Continue") {
+					t.Errorf("read-solved missing Done./Continue:\n%s", sp)
+				}
+
+				// Second enter finishes the 1-step lesson cleanly.
+				a.Update(key("enter"))
+				settle(t, a)
+				if a.scr != scrDone {
+					t.Fatalf("2nd enter did not reach scrDone (scr=%d)", a.scr)
+				}
+				checkFrame(t, "read-done", a.View().Content, w, h, true)
+			})
+		}
 	}
 }

@@ -42,9 +42,12 @@ explain = "The list merges the themes shipped with Omarchy and any you installed
 [[step]]
 kind = "type"
 prompt = "Apply the theme called *Tokyo Night*."
+note = "Omarchy commands follow `omarchy <group> <action>`: `theme set/list/current/bg next`, `font set/list`. Quote names with spaces."
 hint = "`omarchy theme set`, and quote a name that has a space in it."
 answer = "omarchy theme set \"Tokyo Night\""
-accept = ['''^omarchy theme set ("Tokyo Night"|'Tokyo Night'|Tokyo\\ Night|tokyo-night|"tokyo-night")$''', '''^omarchy-theme-set ("Tokyo Night"|'Tokyo Night'|tokyo-night)$''']
+accept = [
+  '''^(omarchy theme set|omarchy-theme-set) ("Tokyo Night"|'Tokyo Night'|Tokyo\\ Night|tokyo-night|"tokyo-night"|'tokyo-night')$''',
+]
 explain = "Without quotes the shell would pass two arguments, `Tokyo` and `Night`. The change applies everywhere within a second or two."
 
 [[step]]
@@ -57,6 +60,12 @@ choices = [
   "Nothing, they are aliases.",
 ]
 correct = 0
+why = [
+  "",
+  "Installing from a git URL is a separate command: omarchy theme install.",
+  "Dark and light variants are separate themes, not a toggle in this command.",
+  "They are separate scripts: theme set expects a theme name as an argument.",
+]
 explain = "The switcher is the visual way to pick; Super + Ctrl + T opens the theme menu from anywhere. `set` is for scripts and terminals. To install a theme from a git repository, use `omarchy theme install URL`."
 
 [[step]]

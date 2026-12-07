@@ -215,6 +215,7 @@ func (g *sprint) key(k tea.KeyPressMsg) {
 			g.clean = false
 			g.streak = 0
 			g.errAt = g.c.clock
+			g.c.play("miss")
 		}
 		if pos < len(t)+6 {
 			g.typed = append(g.typed, r)
@@ -235,6 +236,7 @@ func (g *sprint) complete() {
 		g.bestStreak = max(g.bestStreak, g.streak)
 	}
 	g.gain, g.okAt = n, g.c.clock
+	g.c.play("hit")
 	g.prev = g.cur.text
 	g.typed = g.typed[:0]
 	g.clean = true
@@ -282,11 +284,12 @@ func (g *sprint) verdict() (string, bool) { return "TIME!", false }
 
 func (g *sprint) status() string {
 	s := g.c.s
-	return s.c(s.subtle).Render("score ") + s.b(s.fg).Render(itoa(g.score()))
+	return s.c(s.subtle).Render("done ") + s.c(s.fg).Render(itoa(g.completed)) +
+		s.c(s.subtle).Render("   score ") + s.b(s.fg).Render(itoa(g.score()))
 }
 
 func (g *sprint) footer(w int) string {
-	return g.c.s.keysFit(w, "type", "the command", "ctrl+w", "word", "ctrl+u", "line", "esc", "quit")
+	return g.c.s.keysFit(w, "type", "the command", "ctrl+w", "word", "ctrl+u", "line", "esc", "pause")
 }
 
 func (g *sprint) flames() string {
@@ -304,12 +307,12 @@ func (g *sprint) flames() string {
 	return b.String() + s.b(s.orange).Render(fmt.Sprintf(" %d", g.streak))
 }
 
-// renderTarget colours the target per character: correct, wrong, cursor, untyped.
-func (g *sprint) renderTarget() string {
+// renderTarget colours the target per character: correct, wrong, cursor, untyped,
+// and windows horizontally around the cursor when the target + overtyping exceed maxW.
+func (g *sprint) renderTarget(maxW int) string {
 	s := g.c.s
 	t := g.target()
 	cursorOn := (g.c.clock/(400*time.Millisecond))%2 == 0 || g.c.clock-g.errAt < 300*time.Millisecond
-	var b strings.Builder
 	okSt := s.c(s.green)
 	badSt := lipgloss.NewStyle().Foreground(s.bg).Background(s.red)
 	todo := s.c(s.fg)
@@ -317,20 +320,21 @@ func (g *sprint) renderTarget() string {
 	if !cursorOn {
 		cur = lipgloss.NewStyle().Foreground(s.accent).Underline(true)
 	}
+	cells := make([]string, 0, max(len(t), len(g.typed))+1)
 	for i, r := range t {
 		ch := string(r)
 		switch {
 		case i < len(g.typed) && g.typed[i] == r:
-			b.WriteString(okSt.Render(ch))
+			cells = append(cells, okSt.Render(ch))
 		case i < len(g.typed):
 			if r == ' ' {
 				ch = "·"
 			}
-			b.WriteString(badSt.Render(ch))
+			cells = append(cells, badSt.Render(ch))
 		case i == len(g.typed):
-			b.WriteString(cur.Render(ch))
+			cells = append(cells, cur.Render(ch))
 		default:
-			b.WriteString(todo.Render(ch))
+			cells = append(cells, todo.Render(ch))
 		}
 	}
 	for i := len(t); i < len(g.typed); i++ {
@@ -338,10 +342,61 @@ func (g *sprint) renderTarget() string {
 		if ch == " " {
 			ch = "·"
 		}
-		b.WriteString(badSt.Render(ch))
+		cells = append(cells, badSt.Render(ch))
 	}
 	if len(g.typed) >= len(t) {
-		b.WriteString(cur.Render(" "))
+		cells = append(cells, cur.Render(" "))
+	}
+	total := len(cells)
+	if maxW <= 0 || total <= maxW {
+		return strings.Join(cells, "")
+	}
+	cursorIdx := min(len(g.typed), total-1)
+	if maxW <= 3 {
+		start := max(0, min(cursorIdx-maxW/2, total-maxW))
+		return strings.Join(cells[start:start+maxW], "")
+	}
+	margin := min(6, maxW/4)
+	start := 0
+	if cursorIdx >= maxW-1-margin {
+		start = cursorIdx - (maxW - 1 - margin)
+	}
+	if start > 0 && total-start <= maxW-1 {
+		start = max(0, total-(maxW-1))
+	}
+	calc := func(st int) (hasLeft, hasRight bool, vis int) {
+		hasLeft = st > 0
+		vis = maxW
+		if hasLeft {
+			vis--
+		}
+		hasRight = st+vis < total
+		if hasRight {
+			vis--
+		}
+		return
+	}
+	hasLeft, hasRight, vis := calc(start)
+	if cursorIdx < start {
+		start = cursorIdx
+		hasLeft, hasRight, vis = calc(start)
+	} else if cursorIdx >= start+vis {
+		start = cursorIdx - (maxW - 2) + 1
+		if start > 0 && total-start <= maxW-1 {
+			start = max(0, total-(maxW-1))
+		}
+		hasLeft, hasRight, vis = calc(start)
+	}
+	end := min(total, start+vis)
+	var b strings.Builder
+	if hasLeft {
+		b.WriteString(s.c(s.subtle).Render("‹"))
+	}
+	for _, cell := range cells[start:end] {
+		b.WriteString(cell)
+	}
+	if hasRight {
+		b.WriteString(s.c(s.subtle).Render("›"))
 	}
 	return b.String()
 }
@@ -366,7 +421,7 @@ func (g *sprint) body(w, h int) []string {
 	} else if g.c.clock-g.okAt < 350*time.Millisecond {
 		prompt = s.b(s.green).Render("❯ ")
 	}
-	line := prompt + g.renderTarget()
+	line := prompt + g.renderTarget(max(1, iw-2))
 
 	prev := ""
 	if g.prev != "" {
@@ -375,9 +430,23 @@ func (g *sprint) body(w, h int) []string {
 			prev += s.b(s.green).Render(fmt.Sprintf("  +%d", g.gain))
 		}
 	}
-	info := ""
+	var infoLines []string
 	if g.cur.cmd != nil {
-		info = s.b(s.cyan).Render(g.cur.cmd.Name) + s.c(s.subtle).Render("  "+g.cur.cmd.Desc)
+		name := g.cur.cmd.Name
+		plain := name + "  " + g.cur.cmd.Desc
+		rem := len([]rune(name))
+		for _, l := range wrapLines(plain, iw-2) {
+			rs := []rune(l)
+			if rem > 0 {
+				take := min(rem, len(rs))
+				infoLines = append(infoLines, "  "+s.b(s.cyan).Render(string(rs[:take]))+s.c(s.subtle).Render(string(rs[take:])))
+				rem -= take
+			} else {
+				infoLines = append(infoLines, "  "+s.c(s.subtle).Render(l))
+			}
+		}
+	} else {
+		infoLines = []string{""}
 	}
 	var next []string
 	for i := 1; i <= 2; i++ {
@@ -411,9 +480,7 @@ func (g *sprint) body(w, h int) []string {
 		add("")
 	}
 	add(line)
-	for _, l := range wrapLines(info, iw-2) {
-		add("  " + l)
-	}
+	add(infoLines...)
 	if h >= 16 {
 		add("")
 	}

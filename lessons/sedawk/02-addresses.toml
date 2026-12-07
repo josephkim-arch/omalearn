@@ -42,6 +42,7 @@ example = "sed -E 's/^([0-9]{4})-([0-9]{2})-([0-9]{2})/\\3.\\2.\\1/' app.log"
 [[step]]
 kind = "do"
 prompt = "Print only lines 3 to 5 of `app.log`, using sed."
+note = "Prefix `sed` commands with an address (`3,5`, `/REGEX/`, `/A/,/B/`): `-n` stops default output so `p` prints matches; `d` deletes."
 hint = "`-n` turns off automatic printing. Then address lines 3 to 5 and print them with the `p` command."
 answer = "sed -n '3,5p' app.log"
 explain = "`sed -n '$p'` prints the last line, `sed -n '5,$p'` line 5 to the end. Quote scripts containing `$` so the shell leaves it alone."
@@ -66,6 +67,12 @@ choices = [
   "An error: p needs -n",
 ]
 correct = 1
+why = [
+  "Default printing stays on unless you pass -n, so other lines still print.",
+  "",
+  "p prints the addressed line; deleting a line from output uses d instead.",
+  "p is valid without -n; sed simply keeps its default output enabled too.",
+]
 explain = "sed prints every line when it's done with it. `p` prints line 3 an extra time. `-n` switches off the automatic printing, leaving only what `p` prints."
 
 [[step]]
@@ -122,6 +129,7 @@ text = "\n\n"
 [[step]]
 kind = "do"
 prompt = "Print `app.log` with every date rewritten from `2026-12-01` to `01.12.2026` (day, month, year)."
+note = "`sed -E` enables extended regex: `(…)` captures a group (e.g. `([0-9]{4})` for 4 digits), reused as `\\1`, `\\2`, `\\3` in replacement."
 hint = "With `-E`, `([0-9]{4})` captures four digits as group 1. Capture year, month and day, then put them back as `\\3.\\2.\\1`."
 answer = "sed -E 's/^([0-9]{4})-([0-9]{2})-([0-9]{2})/\\3.\\2.\\1/' app.log"
 explain = "Without `-E` you'd need `\\(`, `\\)` and `\\{4\\}`. `\\1`..`\\9` insert what each group matched; `&` inserts the whole match."

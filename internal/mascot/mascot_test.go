@@ -66,7 +66,7 @@ func TestArtShape(t *testing.T) {
 			}
 		}
 	}
-	if Width() > 14 || Height() < 4 || Height() > 5 {
+	if Width() != 28 || Height() != 14 {
 		t.Fatalf("art size %dx%d out of spec", Width(), Height())
 	}
 }
@@ -84,6 +84,54 @@ func TestFramesAnimate(t *testing.T) {
 		if len(seen) < 2 {
 			t.Errorf("%v: frames don't differ", m)
 		}
+	}
+}
+
+func TestHomeFrames(t *testing.T) {
+	n := HomeFrames()
+	if n < 5 {
+		t.Fatalf("HomeFrames() = %d, want at least 5 subtle poses", n)
+	}
+	baseBot := Art(Wave, 0)[Height()-1]
+	pals := installedPalettes(t)
+	seen := map[string]bool{}
+	for f := -1; f <= n; f++ {
+		art := HomeArt(f)
+		if len(art) != Height() {
+			t.Fatalf("home pose %d: %d lines, want %d", f, len(art), Height())
+		}
+		if art[Height()-1] != baseBot {
+			t.Errorf("home pose %d: bottom row shifted off crewneck anchor", f)
+		}
+		for i, l := range art {
+			if w := ansi.StringWidth(l); w != Width() {
+				t.Errorf("home pose %d line %d: width %d, want %d", f, i, w, Width())
+			}
+			checkGlyphs(t, fmt.Sprintf("home/%d", f), l)
+		}
+		r := HomeRender(f, theme.Fallback)
+		if f >= 0 && f < n {
+			seen[r] = true
+		}
+		for _, p := range pals {
+			bg := lipglossColor(p.Background)
+			s := HomeFace(f, p)
+			if got, w := ansi.Strip(s), HomeFacePlain(f); got != w || ansi.StringWidth(got) != 5 {
+				t.Fatalf("home face %d: %q, want %q (5 cells)", f, got, w)
+			}
+			checkGlyphs(t, fmt.Sprintf("homeface/%d", f), s)
+			for _, c := range parseSGR(s) {
+				if c.bg != nil {
+					t.Errorf("%s home face %d: paints a background", p.Name, f)
+				}
+				if c.fg == nil || contrastRatio(c.fg, bg) < floor(p) {
+					t.Errorf("%s home face %d %q: low contrast", p.Name, f, c.r)
+				}
+			}
+		}
+	}
+	if len(seen) != n {
+		t.Errorf("home poses: %d distinct renders, want %d", len(seen), n)
 	}
 }
 
@@ -131,9 +179,108 @@ func TestBubble(t *testing.T) {
 	}
 }
 
+func TestBubbleFixed(t *testing.T) {
+	p := theme.Fallback
+	cases := []struct {
+		name     string
+		text     string
+		w        int
+		maxLines int
+	}{
+		{"short-28", "hi", 28, 4},
+		{"empty-28", "", 28, 3},
+		{"fits-3", "Old cards, sharper reflexes. Let's run through them.", 28, 4},
+		{"trunc-words", "Glad you're here. A computer should be malleable, not rented from Big Tech.", 28, 2},
+		{"trunc-comma", "No bloat, no ceremony, just you, the smallest Lego blocks, and a fast shell.", 28, 2},
+		{"trunc-dash", "Welcome in — sharp knives, clean sandbox — break things and own the machine.", 28, 2},
+		{"trunc-1line", "Change directory. No argument or ~ goes home, .. goes up a level.", 28, 1},
+		{"min-width", "hello world again", 6, 2},
+		{"below-min", "tiny", 2, 0},
+		{"odd-width", "A fairly long line of chat that wraps cleanly across rows.", 25, 3},
+		{"unbreakable", "Supercalifragilisticexpialidocious-unbreakable-word-here", 16, 1},
+		{"ansi-ctrl", "\x1b[31mred\x1b[0m and\ttabs\x07 bell with extra words to overflow the fixed bubble", 20, 2},
+	}
+	for _, tc := range cases {
+		rows := BubbleFixed(tc.text, tc.w, tc.maxLines, p)
+		wantW := max(tc.w, 6)
+		wantMax := max(tc.maxLines, 1)
+		if len(rows) < 3 || len(rows) > wantMax+2 {
+			t.Fatalf("%s: got %d rows, want 3..%d", tc.name, len(rows), wantMax+2)
+		}
+		for i, r := range rows {
+			if gotW := ansi.StringWidth(r); gotW != wantW {
+				t.Errorf("%s row %d: width %d, want %d: %q", tc.name, i, gotW, wantW, ansi.Strip(r))
+			}
+			plain := ansi.Strip(r)
+			if strings.ContainsAny(plain, "\x1b\x07\t") {
+				t.Errorf("%s row %d: control char leaked: %q", tc.name, i, plain)
+			}
+		}
+		top := ansi.Strip(rows[0])
+		if !strings.HasPrefix(top, "╭") || !strings.HasSuffix(top, "╮") {
+			t.Errorf("%s top border malformed: %q", tc.name, top)
+		}
+		bot := ansi.Strip(rows[len(rows)-1])
+		if !strings.HasPrefix(bot, "╰") || !strings.HasSuffix(bot, "╯") {
+			t.Errorf("%s bottom border malformed: %q", tc.name, bot)
+		}
+		// Tail '▾' must sit at display column wantW/2.
+		tailIdx := strings.IndexRune(bot, '▾')
+		if tailIdx < 0 {
+			t.Fatalf("%s bottom border missing ▾: %q", tc.name, bot)
+		}
+		if col := ansi.StringWidth(bot[:tailIdx]); col != wantW/2 {
+			t.Errorf("%s tail col = %d, want %d in %q", tc.name, col, wantW/2, bot)
+		}
+		// Never produce space-before-ellipsis or punctuation-before-ellipsis.
+		for i := 1; i < len(rows)-1; i++ {
+			inner := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(ansi.Strip(rows[i]), "│"), "│"))
+			for _, bad := range []string{" …", ",…", ";…", ":…", "-…", "–…", "—…", "·…", "(…"} {
+				if strings.Contains(inner, bad) {
+					t.Errorf("%s row %d has dirty ellipsis %q: %q", tc.name, i, bad, inner)
+				}
+			}
+		}
+	}
+
+	// Verify word-boundary truncation specifically (never mid-word).
+	trunc := BubbleFixed("alpha beta gamma delta epsilon zeta eta theta", 20, 2, p)
+	if len(trunc) != 4 {
+		t.Fatalf("trunc rows = %d, want 4", len(trunc))
+	}
+	last := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(ansi.Strip(trunc[2]), "│"), "│"))
+	if !strings.HasSuffix(last, "…") {
+		t.Fatalf("expected ellipsis on truncated last line, got %q", last)
+	}
+	wordBefore := strings.TrimSuffix(last, "…")
+	// Every word in wordBefore must be a complete word from the input.
+	for _, wd := range strings.Fields(wordBefore) {
+		if !slices.Contains(strings.Fields("alpha beta gamma delta epsilon zeta eta theta"), wd) {
+			t.Errorf("mid-word truncation produced %q in %q", wd, last)
+		}
+	}
+
+	// Check BubbleFixed tail contrast across all installed palettes.
+	for _, pal := range installedPalettes(t) {
+		rows := BubbleFixed("Sharp knives, clean sandbox.", 28, 4, pal)
+		n := 0
+		for _, c := range parseSGR(rows[len(rows)-1]) {
+			if c.r == '▾' {
+				n++
+				if cr := contrastRatio(c.fg, lipglossColor(pal.Background)); cr < floor(pal) {
+					t.Errorf("%s: BubbleFixed tail contrast %.2f", pal.Name, cr)
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: BubbleFixed has %d tails, want 1", pal.Name, n)
+		}
+	}
+}
+
 func TestSay(t *testing.T) {
 	p := theme.Fallback
-	for _, maxW := range []int{-1, 10, 20, 31, 32, 40, 80} {
+	for _, maxW := range []int{-1, 10, 28, 46, 47, 60, 80} {
 		for _, text := range []string{"hi", "a fairly long line of chat that will wrap a few times in narrow bubbles"} {
 			out := strings.Split(Say(Wave, 1, text, maxW, p), "\n")
 			if len(out) < Height() {
@@ -214,7 +361,7 @@ func TestLinesAndTips(t *testing.T) {
 }
 
 // Weak light palettes (pale accents, Muted near the background) must still
-// leave Oma's face and the bubble frame readable.
+// leave DHH's face and the bubble frame readable.
 func TestLightPalettes(t *testing.T) {
 	pals := []theme.Palette{
 		{Name: "gruvbox-light", Accent: "#2f7a86", Muted: "#a89984", Background: "#fbf1c7", LightBg: "#fdf6d8",
@@ -227,10 +374,12 @@ func TestLightPalettes(t *testing.T) {
 	for _, p := range pals {
 		for _, m := range Moods {
 			for f := 0; f < Frames(m); f++ {
-				for x, c := range Glyphs(m, f, p)[2] {
-					if c.R != ' ' && x >= 3 && x <= 9 {
-						if cr := contrastRatio(c.Fg, c.Bg); cr < 2.5 {
-							t.Errorf("%s %v/%d: face contrast %.2f", p.Name, m, f, cr)
+				for _, row := range Glyphs(m, f, p) {
+					for _, c := range row {
+						if c.R != ' ' && !isBox(c.R) && c.Bg == nil {
+							if cr := contrastRatio(c.Fg, lipglossColor(p.Background)); cr < 2.5 {
+								t.Errorf("%s %v/%d: mark %q contrast %.2f", p.Name, m, f, c.R, cr)
+							}
 						}
 					}
 				}
@@ -346,7 +495,7 @@ func floor(p theme.Palette) float64 {
 	return min(theme.MinColor, theme.Contrast(p.Foreground, p.Background)) - 0.005
 }
 
-// Every mark around Oma (LED, sparks, z's, tears, ?!, thought dots, waving
+// Every mark around DHH (sparks, z's, tears, ?!, thought dots, waving
 // hand) is a single cell and must reach floor(p) on every installed theme;
 // the face must stay legible on its screen. Only the body (box drawing in
 // the theme's accent) is the theme's own colour.
@@ -361,13 +510,13 @@ func TestGlyphContrastAllThemes(t *testing.T) {
 							continue
 						}
 						switch {
-						case c.Bg != nil: // the face, on its screen
+						case isBox(c.R):
+						case c.Bg != nil: // text on a painted surface
 							if c.R != ' ' {
 								if cr := contrastRatio(c.Fg, c.Bg); cr < min(faceContrast, contrastRatio(lipglossColor(p.Foreground), c.Bg))-0.01 {
 									t.Errorf("%s %v/%d face %q: contrast %.2f", p.Name, m, f, c.R, cr)
 								}
 							}
-						case isBox(c.R):
 						default:
 							if cr := contrastRatio(c.Fg, bg); cr < floor(p) {
 								t.Errorf("%s %v/%d (%d,%d) %q: contrast %.2f", p.Name, m, f, x, y, c.R, cr)
@@ -436,7 +585,7 @@ func parseSGR(s string) []sgrCell {
 	return out
 }
 
-// The bubble tail points at Oma in the accent colour; on themes whose accent
+// The bubble tail points at DHH in the accent colour; on themes whose accent
 // is faint (ristretto-light-brokkoli71: 2.29:1) it must still show.
 func TestBubbleTailContrast(t *testing.T) {
 	for _, p := range installedPalettes(t) {
@@ -452,6 +601,39 @@ func TestBubbleTailContrast(t *testing.T) {
 			}
 			if n != 1 {
 				t.Errorf("%s: %d tails in %q", p.Name, n, ansi.Strip(s))
+			}
+		}
+	}
+}
+
+// Face is a 5-cell chip of the art's own face row, readable on the plain
+// background on every installed theme (it sits in text rows).
+func TestFace(t *testing.T) {
+	want := map[Mood]string{Idle: "[◕‿◕]", Happy: "[^‿^]", Oops: "[>~<]", Think: "[◔_◔]"}
+	for m, w := range want {
+		if got := FacePlain(m, 0); got != w {
+			t.Errorf("%v: face %q, want %q", m, got, w)
+		}
+	}
+	for _, p := range installedPalettes(t) {
+		bg := lipglossColor(p.Background)
+		for _, m := range append(Moods, Mood(99)) {
+			for f := -1; f < Frames(m)+1; f++ {
+				s := Face(m, f, p)
+				if got, w := ansi.Strip(s), FacePlain(m, f); got != w || ansi.StringWidth(got) != 5 {
+					t.Fatalf("%v/%d: %q, want %q (5 cells)", m, f, got, w)
+				}
+				checkGlyphs(t, fmt.Sprintf("face %v/%d", m, f), s)
+				for _, c := range parseSGR(s) {
+					if c.bg != nil {
+						t.Errorf("%s %v/%d: chip paints a background", p.Name, m, f)
+					}
+					if c.fg == nil {
+						t.Errorf("%s %v/%d %q: no colour", p.Name, m, f, c.r)
+					} else if cr := contrastRatio(c.fg, bg); cr < floor(p) {
+						t.Errorf("%s %v/%d %q: contrast %.2f", p.Name, m, f, c.r, cr)
+					}
+				}
 			}
 		}
 	}
@@ -476,6 +658,7 @@ func TestLinesFitTheirEvent(t *testing.T) {
 	forbid := map[string][]string{
 		"miss":   {"hint", "try again", "try once more", "error", "keypress", "spelling"},
 		"answer": {"review"},
+		"idle":   {"alt+h", "hint"},
 		// a quiz pick: nothing typed or run, often no hint, not review
 		"quiz": {"hint", "spell", "space", "terminal", "typ", "error", "command", "review", "tomorrow", "answer"},
 	}

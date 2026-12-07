@@ -37,6 +37,7 @@ example = "cp notes.txt \"notes-$(date +%F).txt\""
 [[step]]
 kind = "do"
 prompt = "List `/etc` into `etc.txt` and see the list on screen at the same time."
+note = "`tee FILE` copies stdin to FILE and stdout. `$(CMD)` inserts a command's output inline; `xargs CMD` turns stdin words into arguments."
 hint = "Pipe into the command named after a T-shaped pipe fitting."
 answer = "ls /etc | tee etc.txt"
 explain = "`tee` sits in the middle of pipelines too: `cmd | tee raw.txt | grep error`."
@@ -61,14 +62,21 @@ choices = [
   "sudo needs -s for builtins",
 ]
 correct = 2
+why = [
+  "sudo can run /usr/bin/echo just fine — running echo isn't what failed.",
+  "Root can create and write /etc/motd; root isn't blocked by file permissions.",
+  "",
+  "sudo -s launches a root shell; here /usr/bin/echo runs without needing -s.",
+]
 explain = "Your shell opens `/etc/motd` before sudo even starts. Only `echo` runs as root."
 
 [[step]]
 kind = "type"
 prompt = "Write `hello` into `/etc/motd` as root, replacing its contents, using `tee`."
+hint = "Echo `hello` and pipe it into `sudo tee` targeting `/etc/motd`."
 answer = "echo hello | sudo tee /etc/motd"
 accept = [
-  '''^echo ("hello"|'hello'|hello) \| sudo tee /etc/motd( > ?/dev/null)?$''',
+  '''^echo ("hello"|'hello'|hello) ?\| ?sudo tee /etc/motd( ?> ?/dev/null)?$''',
 ]
 explain = "Now `tee` runs as root and opens the file itself. Add `-a` to append, and `> /dev/null` to hide the echo back to your screen."
 
@@ -84,7 +92,7 @@ path = "today.txt"
 pattern = 'Backup made on \d{4}-\d{2}-\d{2}'
 [[step.check]]
 type = "command_regex"
-pattern = '\$\(date'
+pattern = '\$\(\s*date\b'
 
 [[step]]
 kind = "do"
@@ -119,6 +127,12 @@ choices = [
   "It also deletes hidden files",
 ]
 correct = 1
+why = [
+  "-print0 and -0 change the separator to NUL; they don't speed up traversal.",
+  "",
+  "Interactive prompting is xargs -p (or rm -i), not -0.",
+  "find already includes dotfiles by default; -print0 doesn't change matching.",
+]
 explain = "xargs normally splits on whitespace, so `my file.tmp` becomes two arguments. NUL can't appear in file names, so `-print0`/`-0` is always safe."
 
 [[step]]
